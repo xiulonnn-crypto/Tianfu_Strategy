@@ -8,7 +8,13 @@ from server import app
 
 
 @pytest.fixture
-def client():
+def client(tmp_path, monkeypatch):
+    import server
+    monkeypatch.setattr(server, "DATA_DIR", tmp_path)
+    from datetime import datetime, timezone
+    monkeypatch.setitem(server.app.config, "GMAS_CLOCK", lambda: datetime(2027, 1, 6, tzinfo=timezone.utc))
+    monkeypatch.setattr(server, "MODEL_STATE_FILE", tmp_path/"model_state.json")
+    monkeypatch.setattr(server, "SIGNAL_HISTORY_FILE", tmp_path/"signal_history.json")
     return app.test_client()
 
 
@@ -33,6 +39,21 @@ def test_signal_history_endpoint(client):
     assert isinstance(data["entries"], list)
 
 
+def _freeze_and_read(client, server):
+    """Reconstruct legacy synthetic evidence once, then exercise both frozen routes."""
+    from engines.gmas_live import write
+    with app.test_request_context():
+        entries = server.api_signal_history().get_json()["entries"]
+    path = server.DATA_DIR / "gmas_v131_archive.json"
+    write(path, dict(entries=entries, cutoff="2027-01-03"))
+    before = path.read_bytes()
+    server.load_signal_history = lambda: pytest.fail("unexpected reconstruction")
+    result = client.get("/api/signal-history").get_json()
+    assert result == client.get("/api/archive/v131/signal-history").get_json()
+    assert result["status"] == "ready" and path.read_bytes() == before
+    return result
+
+
 def test_signal_history_starts_at_since_date(client, monkeypatch):
     """信号历史时间线起点须对齐首次持仓日（= 最早交易日），过滤掉建仓前的回填信号，
     与 #history/trades 等周期口径一致。"""
@@ -51,7 +72,7 @@ def test_signal_history_starts_at_since_date(client, monkeypatch):
         {"date": "2026-03-01"}, {"date": "2026-01-16"}, {"date": "2026-05-01"},
     ])
 
-    data = client.get("/api/signal-history").get_json()
+    data = _freeze_and_read(client, server)
     assert [e["date"] for e in data["entries"]] == ["2026-01-16", "2026-06-13"]
 
 
@@ -79,7 +100,7 @@ def test_signal_history_monthly_signal_vs_actual(client, monkeypatch):
     ])
     monkeypatch.setattr(server, "_get_settings", lambda: {"MONTHLY_BASE_OVERRIDE": 2000, "K_MAX_CAP": 0.2})
 
-    entries = client.get("/api/signal-history").get_json()["entries"]
+    entries = _freeze_and_read(client, server)["entries"]
     # 图表曲线：所有 entry 均带逐日 signal_M
     assert all(e.get("signal_M") is not None for e in entries)
     # 月投事件 = 每月最后一个交易日（2 月应是 02-27 而非 02-02）
@@ -115,7 +136,7 @@ def test_signal_history_bomb_signal_vs_actual(client, monkeypatch):
     ])
     monkeypatch.setattr(server, "_get_settings", lambda: {"MONTHLY_BASE_OVERRIDE": 2000, "K_MAX_CAP": 0.2})
 
-    e = client.get("/api/signal-history").get_json()["entries"][0]
+    e = _freeze_and_read(client, server)["entries"][0]
     assert e["bomb_event"] is True
     assert e["bomb_level"] == "M2"  # QQQM 单日跌仅 -1%（非急跌）→ M2
     # M2 档按 RR 风险预算：RR=(0.6×0.3+0.4×0.7)×0.9≈0.41 ∈ [0.25,0.7) → K=0.10
@@ -144,7 +165,7 @@ def test_signal_history_monthly_actual_is_net_of_sells(client, monkeypatch):
     monkeypatch.setattr(server, "get_fund_records", lambda: [])
     monkeypatch.setattr(server, "_get_settings", lambda: {"MONTHLY_BASE_OVERRIDE": 2000, "K_MAX_CAP": 0.2})
 
-    feb = [e for e in client.get("/api/signal-history").get_json()["entries"]
+    feb = [e for e in _freeze_and_read(client, server)["entries"]
            if e["date"] == "2026-02-27"][0]
     assert feb["actual_invest"] == 3000.0  # 5000 买入 − 2000 卖出
     assert feb["actual_M"] == 1.5
@@ -164,7 +185,7 @@ def test_signal_history_monthly_signal_amount_includes_reserve_double_up(client,
     ])
     monkeypatch.setattr(server, "_get_settings", lambda: {"MONTHLY_BASE_OVERRIDE": 2000, "K_MAX_CAP": 0.2})
 
-    feb = client.get("/api/signal-history").get_json()["entries"][0]
+    feb = _freeze_and_read(client, server)["entries"][0]
     # S=0.6、历史不足两个月时 S_median=0.5 → M=1.2，基础 $2,400；
     # 倍投受 $2,000 上限约束，总信号金额为 $4,400。
     assert feb["signal_M"] == 1.2
@@ -196,7 +217,7 @@ def test_signal_history_bomb_anchored_order_day_fullyear_pool_and_level(client, 
     ])
     monkeypatch.setattr(server, "_get_settings", lambda: {"MONTHLY_BASE_OVERRIDE": 2000, "K_MAX_CAP": 0.2})
 
-    es = {e["date"]: e for e in client.get("/api/signal-history").get_json()["entries"]}
+    es = {e["date"]: e for e in _freeze_and_read(client, server)["entries"]}
     assert es["2026-03-02"].get("bomb_event") is True
     assert es["2026-03-09"].get("bomb_event") is True
     assert es["2026-03-05"].get("bomb_event") is None  # 无实际投弹 → 无事件
@@ -263,4 +284,5 @@ def test_index_html_es_module_and_methodology():
     assert 'id="globalStatusBar"' in content
     assert 'id="monthlyHeatTable"' in content
     assert 'id="tradeCalendarGrid"' in content
-    assert 'id="chartSignalHistory"' in content
+    assert 'data-review-main="archive"' in content
+    assert 'id="chartSignalHistory"' not in content

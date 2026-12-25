@@ -27,6 +27,7 @@ concurrency:
 
 jobs:
   compute:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,54 +35,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          cache: 'pip'
 
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Restore raw data from secrets
+      - name: Commit computed data
         env:
           TRADES_B64: ${{ secrets.TRADES_B64 }}
           FUND_RECORDS_B64: ${{ secrets.FUND_RECORDS_B64 }}
+          GMAS_V131_ARCHIVE_B64: ${{ secrets.GMAS_V131_ARCHIVE_B64 }}
           MODEL_STATE_B64: ${{ secrets.MODEL_STATE_B64 }}
+          GMAS_INPUT_DIGEST: ${{ secrets.GMAS_INPUT_DIGEST }}
         run: |
-          mkdir -p data
-          echo "$TRADES_B64" | base64 -d > data/trades.json
-          echo "$FUND_RECORDS_B64" | base64 -d > data/fund_records.json
-          echo "$MODEL_STATE_B64" | base64 -d > data/model_state.json
-
-      - name: Run compute
-        run: python3 compute.py
-
-      - name: Commit computed data
-        # 盘中高频 cron 下（0,30 13-21 * * 1-5），单个 run 的 push 很可能与
-        # 并发的用户 push / hook 自动 bump / 相邻的 cron 撞车，被远端以
-        # "! [rejected] main -> main (fetch first)" 拒绝。retry + rebase 守
-        # 护这条 race，避免一次 race 就丢掉当次数据刷新。
-        run: |
-          set -e
+          set -eu
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/computed/
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-            exit 0
-          fi
-          git commit -m "chore: update computed data [skip ci]"
-          for attempt in 1 2 3 4 5; do
-            if git push; then
-              echo "push succeeded on attempt $attempt"
-              exit 0
-            fi
-            echo "push rejected on attempt $attempt, rebase on origin/main and retry..."
+          for attempt in 1 2 3; do
+            python3 compute.py --cloud >/dev/null 2>&1 || { echo "Batch rejected. Check inputs, archive, history and market."; exit 1; }
+            git add -A -- data/computed/
+            python3 -m engines.public_gate --index
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -qm "chore: update computed data [skip ci]"
+            if git push origin HEAD:main; then exit 0; fi
+            # Never rebase stale output. Recompute only on a public-data-only race.
             git fetch origin main
-            # --autostash 不需要（工作区已 clean）；-X theirs 在 data/computed/
-            # 出现同路径冲突时采用对端版本（生成的 JSON 本质是幂等再计算，
-            # 丢掉本地版本不是问题；若冲突发生在非 data/ 路径则 rebase 失败、
-            # 进入下一轮重试或最终 fail-fast）
-            git pull --rebase -X theirs origin main
-            # 小退避避免雷暴式连撞
-            sleep $((attempt * 3))
+            git diff --quiet HEAD FETCH_HEAD -- . ':(exclude)data/computed/**' || exit 1
+            git switch --detach FETCH_HEAD
           done
-          echo "ERROR: push still rejected after 5 retries, giving up"
           exit 1

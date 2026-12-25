@@ -50,6 +50,9 @@ def _materialize_sandbox(
     sync = fake_root / "sync-secrets.sh"
     sync.write_text(sync_body, encoding="utf-8")
     os.chmod(sync, 0o755)
+    (fake_root / "engines").mkdir()
+    (fake_root / "engines/__init__.py").touch()
+    (fake_root / "engines/public_gate.py").write_text("import sys; assert sys.argv[1:] == ['--push','abc','def']")
     return fake_root
 
 
@@ -137,3 +140,19 @@ def test_active_hook_blocks_push_when_sync_fails(tmp_path):
         f"stdout={result.stdout} stderr={result.stderr}"
     )
     assert "SYNC_FAILED" in result.stderr
+
+
+def test_missing_sync_blocks_main(tmp_path):
+    root = _materialize_sandbox(tmp_path, "#!/bin/bash\nexit 0\n")
+    (root / "sync-secrets.sh").unlink()
+    assert _run_hook(root, "refs/heads/main abc refs/heads/main def\n").returncode != 0
+
+
+def test_public_rejection_before_bump_and_sync(tmp_path):
+    root = _materialize_sandbox(tmp_path, "#!/bin/bash\necho SYNC_CALLED >&2\n")
+    (root / "engines/public_gate.py").write_text("raise SystemExit(1)")
+    (root / ".githooks/bump_changelog.py").write_text("print('BUMP_CALLED')")
+    result = _run_hook(root, "refs/heads/main abc refs/heads/main def\n")
+    assert result.returncode != 0
+    assert '公开数据检查失败' in result.stderr
+    assert 'SYNC_CALLED' not in result.stderr and 'BUMP_CALLED' not in result.stdout

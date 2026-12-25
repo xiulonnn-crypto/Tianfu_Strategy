@@ -69,26 +69,23 @@ def test_only_deposits_no_trades():
 
 
 # ---------------------------------------------------------------------------
-# 2. 用户复现场景：今天入金 10000 投弹，尚未建仓 → 必须立即纳入备弹池
+# 2. 合成场景：待建仓投弹入金须立即纳入备弹池
 # ---------------------------------------------------------------------------
 
 def test_today_pending_toundan_deposit_counted_immediately():
-    """今天入金 10000 USD 投弹，没有任何配套买入交易 -> total_injected 立刻 +10000。
-
-    这是用户在 #signals 页面提出的核心问题：刚入金的 10000 是否被计入。
-    """
+    """新增待建仓投弹入金（无配套买入）应立即计入 total_injected 与 reserve_pool。"""
     funds = [
-        _make_fund("2026-01-15", 50000, "入金 USD 投弹"),
-        _make_fund("2026-05-06", 10000, "入金 USD 投弹"),  # 今日入金，待建仓
+        _make_fund("2025-02-03", 2132.50, "入金 USD 投弹"),
+        _make_fund("2025-02-07", 367.50, "入金 USD 投弹"),  # 新增入金，待建仓
     ]
     trades = [
-        _make_trade("2026-01-20", "QQQM", "投弹", "买入", 100, 280),
+        _make_trade("2025-02-05", "SYN", "投弹", "买入", 4, 80.25),
     ]
     rp = server.compute_reserve_pool(trades, fund_records=funds)
-    assert rp["total_injected"] == 60000.0, rp
-    assert rp["total_toundan_used"] == 28000.0, rp
-    assert rp["reserve_pool"] == 60000.0 - 28000.0, rp
-    assert rp["year_max_reserve"] == 60000.0, rp
+    assert rp["total_injected"] == 2500.0, rp
+    assert rp["total_toundan_used"] == 321.0, rp
+    assert rp["reserve_pool"] == 2179.0, rp
+    assert rp["year_max_reserve"] == 2500.0, rp
 
 
 # ---------------------------------------------------------------------------
@@ -188,34 +185,30 @@ def test_corp_actions_excluded():
 
 
 # ---------------------------------------------------------------------------
-# 8. 综合场景：用户当前真实数据快照
+# 8. 合成场景：待建仓入金与定投/投弹混合交易
 # ---------------------------------------------------------------------------
 
 def test_realistic_mixed_scenario():
-    """模拟用户真实账本：
-
-    总入金     = 117034.03 (含今日 10000 投弹通道)
-    定投净买入 =  57558.67 (账户内全部 type=='定投' 净买入)
-    投弹净买入 =  29226.76 (账户内全部 type=='投弹' 净买入)
-
-    新公式：
-      total_injected     = 117034.03 - 57558.67          = 59475.36
-      total_toundan_used = 29226.76
-      reserve_pool       = 59475.36  - 29226.76          = 30248.60
+    """合成混合账本验证：
+      总入金     = 2500.00 (2132.50 + 367.50)
+      定投净买入 =  360.75 (3 × 120.25)
+      投弹净买入 =  321.00 (4 × 80.25)
+      total_injected     = 2500.00 - 360.75 = 2139.25
+      reserve_pool       = 2139.25 - 321.00 = 1818.25
     """
     funds = [
-        _make_fund("2026-01-01", 117034.03 - 10000.00, "入金 USD 投弹"),
-        _make_fund("2026-05-06", 10000.00, "入金 USD 投弹"),
+        _make_fund("2025-02-03", 2132.50, "入金 USD 投弹"),
+        _make_fund("2025-02-07", 367.50, "入金 USD 投弹"),
     ]
     trades = [
-        _make_trade("2026-01-15", "QQQM", "定投", "买入", 1000, 57.55867),
-        _make_trade("2026-01-20", "QQQM", "投弹", "买入", 100, 292.2676),
+        _make_trade("2025-02-04", "SYN", "定投", "买入", 3, 120.25),
+        _make_trade("2025-02-05", "SYN", "投弹", "买入", 4, 80.25),
     ]
     rp = server.compute_reserve_pool(trades, fund_records=funds)
-    assert rp["total_injected"] == 59475.36, rp
-    assert rp["total_toundan_used"] == 29226.76, rp
-    assert rp["reserve_pool"] == 30248.60, rp
-    assert rp["year_max_reserve"] == 59475.36, rp
+    assert rp["total_injected"] == 2139.25, rp
+    assert rp["total_toundan_used"] == 321.0, rp
+    assert rp["reserve_pool"] == 1818.25, rp
+    assert rp["year_max_reserve"] == 2139.25, rp
 
 
 # ---------------------------------------------------------------------------

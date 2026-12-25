@@ -37,7 +37,9 @@
         verEl.innerHTML = '<i class="fas fa-database" style="opacity:.85;margin-right:4px;"></i>数据版本：' + ver;
       }
       if (modeEl) {
-        if (window.__isCloudMode) {
+        if (window.__acceptanceReadOnly) {
+          modeEl.textContent = '只读验收模式';
+        } else if (window.__isCloudMode) {
           modeEl.innerHTML = '<i class="fas fa-lock" style="opacity:.85;margin-right:4px;"></i>云端只读 · 金额脱敏';
         } else {
           modeEl.innerHTML = '<i class="fas fa-unlock" style="opacity:.85;margin-right:4px;"></i>本地全功能模式';
@@ -120,8 +122,11 @@
       tbl.innerHTML = head + body;
     }
 
-    async function loadMonthlyReturns() {
-      var data = await apiGet('/api/monthly-returns');
+    let monthlyRequest = 0;
+    async function loadMonthlyReturns(era='all') {
+      const token = ++monthlyRequest;
+      var data = await apiGet('/api/monthly-returns?era=' + encodeURIComponent(era));
+      if (token !== monthlyRequest) return;
       renderMonthlyHeatmap(data);
       window.__monthlyReturnsData = data;
     }
@@ -338,29 +343,27 @@
       var qIdx = path.indexOf('?');
       var route = qIdx >= 0 ? path.substring(0, qIdx) : path;
       var params = qIdx >= 0 ? path.substring(qIdx + 1) : '';
-      var simple = {
-        '/api/version': 'version.json',
-        '/api/fund-records': 'fund-records.json',
-        '/api/trades': 'trades.json',
-        '/api/returns-overview': 'returns-overview.json',
-        '/api/monthly-returns': 'monthly-returns.json',
-        '/api/allocation': 'allocation.json',
-        '/api/signals': 'signals.json',
-        '/api/signal-history': 'signal-history.json',
-        '/api/stress-test': 'stress-test.json',
-      };
-      if (simple[route]) return base + simple[route];
-      if (route === '/api/trade-summary') {
-        var p = (params.match(/period=([^&]+)/) || [])[1] || 'all';
-        return base + 'trade-summary-' + p + '.json';
+      var query = new URLSearchParams(params);
+      var era = query.get('era') || 'all';
+      var period = query.get('period') || 'all';
+      var name = route.slice(5);
+      if (!route.startsWith('/api/') || !['all','v131','gmas'].includes(era)) return null;
+      var scoped = ['trade-summary','returns-overview','monthly-returns'].includes(name);
+      if (!scoped && era !== 'all') return null;
+      var suffix = era === 'all' ? '' : '-' + era;
+      if (name === 'trade-summary') {
+        return ['all','year','month'].includes(period) ? base + name + '-' + period + suffix + '.json' : null;
       }
-      if (route === '/api/strategy-review') {
-        var p = (params.match(/period=([^&]+)/) || [])[1] || 'all';
-        return base + 'strategy-review-' + p + '.json';
+      if (['strategy-review','gmas/review','archive/v131/review'].includes(name)) {
+        return ['all','1m','3m','1y','1y_roll'].includes(period) ? base + name.replaceAll('/', '-') + '-' + period + '.json' : null;
       }
-      if (route.indexOf('/api/asset-analysis/') === 0) {
-        var sym = route.replace('/api/asset-analysis/', '');
-        return base + 'asset-analysis-' + sym + '.json';
+      if (scoped || ['version','fund-records','trades','allocation','signals','signal-history','stress-test',
+          'gmas/signals','gmas/settings','gmas/rebalance','gmas/signal-history','gmas/stress-test',
+          'archive/v131/meta','archive/v131/signals','archive/v131/signal-history','archive/v131/reserve'].includes(name)) {
+        return base + name.replaceAll('/', '-') + suffix + '.json';
+      }
+      if (/^asset-analysis\/[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z]{1,3})?$/.test(name)) {
+        return base + name.replace('/', '-') + '.json';
       }
       return null;
     }
@@ -429,16 +432,18 @@
       if (window.__isCloudMode) {
         var staticUrl = _mapApiToStatic(path);
         if (!staticUrl) return null;
-        if (!window.__cloudDataVersion) await ensureCloudVersion();
+        await ensureCloudVersion();
         // 版本命中缓存：直接返回，无需网络请求
         var cached = _ccGetDat(staticUrl);
         if (cached && cached.v === window.__cloudDataVersion && cached.d != null) {
           return cached.d;
         }
-        const res = await fetch(_withVersion(staticUrl)).catch(function(err) { return null; });
-        if (!res || !res.ok) return (cached && cached.d != null) ? cached.d : null;
+        const requestedVersion = window.__cloudDataVersion;
+        const res = await fetch(_withVersion(staticUrl)).catch(function() { return null; });
+        if (!res || !res.ok) return null;
         try {
           var data = await res.json();
+          if (requestedVersion !== window.__cloudDataVersion) return null;
           _ccSetDat(staticUrl, data);
           return data;
         } catch(e) { return null; }
@@ -454,12 +459,13 @@
         return null;
       }
     }
-    async function apiPost(path, body) {
+    async function apiPost(path, body, duplicateAt) {
+      if (window.__isCloudMode || window.__acceptanceReadOnly) return { ok: false, status: 403 };
       const url = API_BASE + path;
       try {
         const res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(duplicateAt==null?{}:{'X-Confirm-Duplicate':String(duplicateAt)}) },
           body: body ? JSON.stringify(body) : undefined
         });
         var data = null;
@@ -467,6 +473,10 @@
           var ct = res.headers.get('content-type') || '';
           if (ct.indexOf('application/json') !== -1) data = await res.json();
         } catch (e1) {}
+        if (res.status===409 && duplicateAt==null && Number.isInteger(data?.duplicate_at) &&
+            window.confirm(data.error+'。请核对全部明细，确认属于不同流水并继续入账？')) {
+          return apiPost(path,body,data.duplicate_at);
+        }
         return res.ok ? { ok: true, data: data } : { ok: false, status: res.status, data: data };
       } catch (e) { return { ok: false, status: 0 }; }
     }
@@ -531,9 +541,15 @@
           datasets.push({ label: 'QQQ 基准', data: data.qqq || [], borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.04)', fill: false, tension: 0.3, borderWidth: 1.5, pointRadius: 0 });
         }
         if (mode === 'dca' || mode === 'all') {
-          datasets.push({ label: '混合基准等额定投 (DCA)', data: data.dca || [], borderColor: '#BFA960', backgroundColor: 'rgba(191,169,96,0.04)', fill: false, tension: 0.3, borderWidth: 1.5, borderDash: [6, 3], pointRadius: 0 });
+          datasets.push({ label: '同现金流定投 (MWRR)', data: data.dca || [], borderColor: '#BFA960', backgroundColor: 'rgba(191,169,96,0.04)', fill: false, tension: 0.3, borderWidth: 1.5, borderDash: [6, 3], pointRadius: 0 });
         }
 
+        if (data.my_mwrr && data.my_mwrr.some(v => v != null)) {
+          datasets.push({label:'全账户 MWRR',data:data.my_mwrr,borderColor:'#0f766e',pointRadius:0,borderWidth:1.5});
+        }
+        if (document.getElementById('accountTheory')?.checked && data.theory?.some(v => v != null)) {
+          datasets.push({label:'GMAS 理论组合',data:data.theory,borderColor:'#be185d',pointRadius:0,borderWidth:1.5});
+        }
         // 定投/投弹散点标记（叠加在 Portfolio 线上）
         var markers = data.buy_markers || [];
         if (markers.length > 0 && data.my) {
@@ -616,18 +632,25 @@
       var chartData = returnsOverview && returnsOverview.chart && returnsOverview.chart[chartKey];
       var seriesKey = chartCompareMode === 'qqq' ? 'qqq' : (chartCompareMode === 'dca' ? 'dca' : null);
       if (seriesKey && chartData && Array.isArray(chartData[seriesKey])) {
-        // 回撤序列含区间起点（值为 0），而收益图的累计曲线从首个
-        // 日收益之后才开始。直接按索引使用会使全部基准点左移一日，
-        // 因而末个行情日（例如 10-16）没有基准数据。
+        var peak = 100;
+        // Legacy static series omitted the anchor. M4 already carries it.
         var comparisonValues = [0].concat(chartData[seriesKey]);
-        var peak = -Infinity;
-        var values = comparisonValues.slice(0, ds.labels.length).map(function(v) { peak = Math.max(peak, Number(v)); return Math.round((Number(v) - peak) * 100) / 100; });
+        if (chartData[seriesKey].length !== ds.labels.length - 1) comparisonValues = chartData[seriesKey];
+        var values = comparisonValues.slice(0, ds.labels.length).map(function(v) {
+          if (v == null) return null;
+          peak = Math.max(peak, 100+v);
+          return Math.round(((100+v)/peak-1)*10000)/100;
+        });
         datasets = [datasets[0], { label: chartCompareMode === 'qqq' ? 'QQQ 基准回撤 %' : 'DCA 回撤 %', data: values, borderColor: chartCompareMode === 'qqq' ? '#2563eb' : '#BFA960', backgroundColor: 'transparent', fill: false, tension: 0.2, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, order: 0 }];
       }
       if (chartCompareMode === 'all' && chartData) {
         function drawdown(values) {
-          var peak = -Infinity;
-          return [0].concat(values || []).slice(0, ds.labels.length).map(function(v) { peak = Math.max(peak, Number(v)); return Math.round((Number(v) - peak) * 100) / 100; });
+          var peak = 100;
+          function withAnchor(values) {
+            if (!values || values.length !== ds.labels.length - 1) return values || [];
+            return [0].concat(values || []).slice(0, ds.labels.length);
+          }
+          return withAnchor(values).map(function(v) { if(v==null) return null; peak = Math.max(peak,100+v); return Math.round(((100+v)/peak-1)*10000)/100; });
         }
         datasets.push(
           { label: 'QQQ 基准回撤 %', data: drawdown(chartData.qqq), borderColor: '#2563eb', backgroundColor: 'transparent', fill: false, tension: 0.2, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0 },
@@ -692,11 +715,15 @@
     }
 
     function selectedRiskMetrics(risk, periodKey, rfPct) {
-      if (!risk || chartCompareMode === 'bench') return Object.assign({}, risk || {}, { benchmark_label: '60/25/15 基准' });
+      if (!risk) return Object.assign({}, risk || {}, { benchmark_label: '60/25/15 基准' });
       var chartKey = periodKey === '1y_roll' ? '1y_roll' : periodKey;
       var chart = returnsOverview && returnsOverview.chart && returnsOverview.chart[chartKey];
       var bench = chart && chart[chartCompareMode], portfolio = chart && chart.my;
       if (!bench || !portfolio || bench.length !== portfolio.length || !bench.length) return risk;
+      if (bench.some(v=>v==null) || portfolio.some(v=>v<=-100)) {
+        return Object.assign({},risk,{benchmark_label:'DCA',bench_max_drawdown_pct:null,
+          bench_sharpe_ratio:null,bench_sortino_ratio:null,beta:null,alpha_pct:null});
+      }
       var peak = -Infinity, maxDd = 0, returns = [], portReturns = [];
       bench.forEach(function(v, i) {
         var level = 1 + Number(v) / 100; peak = Math.max(peak, level); maxDd = Math.max(maxDd, 1 - level / peak);
@@ -707,17 +734,19 @@
       function std(a, m) { return Math.sqrt(a.reduce(function(s, x) { return s + Math.pow(x - m, 2); }, 0) / Math.max(1, a.length - 1)); }
       var mb = n ? mean(returns) : 0, mp = n ? mean(portReturns) : 0, sb = n > 1 ? std(returns, mb) : 0;
       var downside = returns.filter(function(x) { return x < dailyRf; }).map(function(x) { return x - dailyRf; });
-      var downStd = downside.length ? Math.sqrt(mean(downside.map(function(x) { return x * x; }))) : 0;
+      var downStd = n ? Math.sqrt(downside.reduce((a,x)=>a+x*x,0)/n) : 0;
       var cov = n ? returns.reduce(function(s, x, i) { return s + (portReturns[i] - mp) * (x - mb); }, 0) / n : 0;
       var variance = n ? returns.reduce(function(s, x) { return s + Math.pow(x - mb, 2); }, 0) / n : 0;
-      var label = chartCompareMode === 'qqq' ? 'QQQ 基准' : 'DCA';
+      var label = chartCompareMode === 'qqq' ? 'QQQ 基准' : chartCompareMode === 'bench' ? '60/25/15 基准' : 'DCA';
+      var horizonRf = 100 * (Math.pow(1+dailyRf,n)-1);
+      var beta = variance>1e-18 ? Math.round(cov / variance * 100) / 100 : null;
       return Object.assign({}, risk, {
         benchmark_label: label,
         bench_max_drawdown_pct: Math.round(maxDd * 1000) / 10,
-        bench_sharpe_ratio: sb ? Math.round(Math.sqrt(252) * (mb - dailyRf) / sb * 100) / 100 : null,
-        bench_sortino_ratio: downStd ? Math.round(Math.sqrt(252) * (mb - dailyRf) / downStd * 100) / 100 : null,
-        beta: variance ? Math.round(cov / variance * 100) / 100 : null,
-        alpha_pct: Math.round(((Number(portfolio[portfolio.length - 1]) - Number(bench[bench.length - 1]))) * 100) / 100,
+        bench_sharpe_ratio: sb && rfPct!=null ? Math.round(Math.sqrt(252) * (mb - dailyRf) / sb * 100) / 100 : null,
+        bench_sortino_ratio: downStd && rfPct!=null ? Math.round(Math.sqrt(252) * (mb - dailyRf) / downStd * 100) / 100 : null,
+        beta: beta,
+        alpha_pct: beta==null || rfPct==null ? null : Math.round((portfolio.at(-1)-horizonRf-beta*(bench.at(-1)-horizonRf))*100)/100,
       });
     }
 
@@ -768,7 +797,7 @@
         if (risk && risk.alpha_pct != null) {
           elAlphaNote.textContent = (risk.alpha_pct > 0 ? '优于 CAPM 预期' : risk.alpha_pct < 0 ? '劣于 CAPM 预期' : '符合 CAPM 预期')
             + ' · 相对' + (risk.benchmark_label || '基准') + ' · 无风险 ' + rfLbl + '%';
-        } else { elAlphaNote.textContent = 'CAPM（含美国1Y ' + rfLbl + '%）相对混合基准，%'; }
+        } else { elAlphaNote.textContent = 'CAPM · 数据不足'; }
       }
 
       if (elBeta) elBeta.textContent = (risk && risk.beta != null) ? risk.beta : '--';
@@ -798,20 +827,67 @@
         requestAnimationFrame(function() { requestAnimationFrame(fn); });
       } else { setTimeout(fn, 0); }
     }
+    function reliableReturns(data) {
+      if (data?.status !== 'ready' || data.reason) return false;
+      return ['since','1d','1m','3m','1y','1y_roll'].every(key => {
+        const card = data.cards?.[key];
+        const series = data.chart?.[key]?.my;
+        const dates = data.chart?.[key]?.dates;
+        return Number.isFinite(card?.pct) && (card.mwr_pct == null || Number.isFinite(card.mwr_pct))
+          && Array.isArray(series) && series.length >= 2 && series[0] === 0
+          && Array.isArray(dates) && dates.length === series.length
+          && dates[dates.length-1] === data.data_as_of
+          && dates.every((d,i) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+            && (!i || d > dates[i-1] || (i === 1 && d === dates[0])))
+          && series.every(v => Number.isFinite(v) && v >= -100)
+          && Math.abs(series[series.length-1] - card.pct) < 0.005;
+      });
+    }
+
+    let accountRequest = 0;
     async function loadReturnsOverview() {
-      const data = await apiGet('/api/returns-overview');
-      if (!data) {
-        setReturnsCardsNoData();
-        updateRiskMetricsTexts(null, null);
-        updateMwrrCompare(null, null);
-        scheduleReturnsChartWork(function() {
-          updateRiskMetricsCharts(null);
-          buildReturnsChart(currentPeriod);
-          renderStrategyDriver(null);
-        });
+      const token = ++accountRequest;
+      if (!document.getElementById('accountEra')) {
+        document.getElementById('returnsCards').insertAdjacentHTML('beforebegin', `
+          <div class="mb-4 text-sm flex flex-wrap gap-3 items-center">
+            <label>全账户收益
+              <select id="accountEra" class="border rounded-lg px-3 py-2">
+                <option value="all">全部</option><option value="v131">v1.3.1 时期</option>
+                <option value="gmas">v2.0 GMAS 时期</option>
+              </select>
+            </label>
+            <label><input type="checkbox" id="accountTheory"> GMAS 理论组合</label>
+            <span id="accountStatus" role="status" class="text-xs text-gray-500"></span>
+          </div>`);
+        document.getElementById('accountEra').onchange = loadReturnsOverview;
+        document.getElementById('accountTheory').onchange = () => buildReturnsChart(currentPeriod);
+      }
+      const era = document.getElementById('accountEra').value;
+      const status = document.getElementById('accountStatus');
+      const section = document.getElementById('section-returns');
+      section.classList.add('returns-pending');
+      ++monthlyRequest;
+      status.textContent = '正在读取…';
+      const data = await apiGet('/api/returns-overview' + (era==='all' ? '' : '?era='+era));
+      if (accountRequest !== token) return;
+      if (!reliableReturns(data)) {
+        returnsOverview = null;
+        window.__monthlyReturnsData = null;
+        document.getElementById('accountTheory').disabled = true;
+        status.textContent = era==='gmas' && data?.not_started===true && data.boundary ?
+          'GMAS 实盘尚未开始 · 预计启用日期 '+data.boundary : '数据待核实 · 暂不展示本期收益。';
         return;
       }
+      section.classList.remove('returns-pending');
       returnsOverview = data;
+      status.textContent = (data?.boundary ? '分界日 '+data.boundary+' · ' : '') +
+        (data?.cards?.since ? (data.since_date || '')+' 至 '+data.data_as_of+' · 无风险利率 '+(era==='gmas'?'IRX':'DGS1')+' · 日末现金流 · MWRR 为区间收益（未年化） · 旧证券 TWR '+formatPct(data.legacy_security) :
+          (data?.reason ? '缺少有效估值或期初资金' : '本时期暂无有效数据'));
+      document.getElementById('accountTheory').disabled = !data?.chart?.since?.theory?.some(v=>v!=null);
+      renderMonthlyHeatmap(null);
+      window.__monthlyReturnsData = null;
+      loadMonthlyReturns(era);
+
       var rk = periodToRiskKey(currentPeriod);
       updateReturnsCards(data.cards || {});
       updateRiskMetricsTexts(selectedRiskMetrics(data.risk_metrics ? data.risk_metrics[rk] : null, rk, data.risk_free_rate_pct), data.risk_free_rate_pct);
@@ -822,8 +898,9 @@
       }
       updateGlobalStatusBar({ priceFetchedAt: data.price_fetched_at, dataAsOf: data.data_as_of });
       updateAthBadge(data);
-      loadMonthlyReturns();
+
       scheduleReturnsChartWork(function() {
+        if (accountRequest !== token) return;
         buildReturnsChart(currentPeriod);
         updateRiskMetricsCharts(data.risk_metrics ? data.risk_metrics[rk] : null);
         renderStrategyDriver(data.strategy_driver);
@@ -887,6 +964,11 @@
       if (detailPanel) { detailPanel.classList.add('hidden'); detailPanel.innerHTML = ''; }
       _driverData = sd;
       _driverActiveKey = null;
+      if (chartStrategyDriver) { chartStrategyDriver.destroy(); chartStrategyDriver = null; }
+      const heading = document.querySelector('#strategyDriverBlock h3');
+      if (heading) heading.textContent = '时期盈亏归因';
+      const note = document.querySelector('#strategyDriverBlock p');
+      if (note) note.textContent = '各类盈亏占各类盈亏绝对值之和的比例。留仓按期初估值，卖出按持仓比例分摊，佣金计入成交类型。';
       if (!sd || !ctx || typeof Chart === 'undefined') {
         if (labelsEl) labelsEl.innerHTML = '<p class="text-xs" style="color:var(--benchmark-gray);">暂无数据</p>';
         return;
@@ -900,6 +982,11 @@
         chartLabels.push('其他/差异');
         chartVals.push(Math.abs(sd.other_pct));
         chartColors.push('#8A9199');
+      }
+      if (sd.rebalance_pct) {
+        chartLabels.push('再平衡');
+        chartVals.push(Math.abs(sd.rebalance_pct));
+        chartColors.push('#2563eb');
       }
       var total = chartVals.reduce(function(a, b) { return a + b; }, 0) || 1;
 
@@ -924,6 +1011,8 @@
         if (sd.other_pct && Math.abs(sd.other_pct) >= 0.01) {
           items.push({key: 'other', name: '其他/差异', val: sd.other_pct, pnl: null, color: '#8A9199', clickable: false});
         }
+        if (sd.rebalance_pct) items.push({key:'rebalance',name:'再平衡',val:sd.rebalance_pct,color:'#2563eb'});
+        items.forEach(it=>it.clickable=false);
         var cols = items.length <= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4';
         labelsEl.innerHTML = '<div class="grid grid-cols-1 '+cols+' gap-3">' + items.map(function(it) {
           var vc = it.val >= 0 ? '#0d9488' : '#dc2626';
@@ -1070,184 +1159,6 @@
     }
 
 // --- tab: allocation ---
-// ========== 资产配置：从后端拉取并渲染表格与环形图 ==========
-    const allocationColors = ['#574389','#967cd7','#227975','#c69b3b','#537ca8','#c2c6ce'];
-
-    // 旧版云端只有实际持仓。风险资产内部目标不可作为 GMAS 全账户目标。
-    function renderCloudHoldings(tbody) {
-      const chart = document.getElementById('chartAllocation');
-      let summary = document.getElementById('gm-allocation');
-      if (!summary) {
-        summary = document.createElement('div');
-        summary.id = 'gm-allocation';
-        summary.className = 'gm';
-        summary.innerHTML = `
-          <article>
-            <div class="pair" style="align-items:center">
-              <div style="text-align:center">当前持仓<div id="actualRing" style="max-width:190px;margin:auto"></div></div>
-              <p class="note"></p>
-            </div>
-            <table><thead><tr><th>资产</th><th>实际</th><th>目标</th><th>偏离</th></tr></thead><tbody></tbody></table>
-          </article>
-          <details><summary>持仓明细与 v1.3.1 风险资产比例</summary></details>`;
-        const pies = chart.parentElement.parentElement.parentElement;
-        pies.before(summary);
-        summary.querySelector('#actualRing').append(chart);
-        summary.querySelector('details').append(tbody.closest('table').parentElement);
-        pies.style.display = 'none';
-      }
-      const body = summary.querySelector('tbody');
-      body.replaceChildren();
-      const symbols = ['QLD','QQQM','BRK.B','IAU','BOXX','现金'];
-      const actual = new Map();
-      allocationList.forEach((row, i) => {
-        const symbol = row.symbol === 'BRK-B' ? 'BRK.B' : row.symbol;
-        if (!symbols.includes(symbol)) symbols.push(symbol);
-        actual.set(symbol, {row, color:allocationColors[i % allocationColors.length]});
-      });
-      for (const symbol of symbols) {
-        const item = actual.get(symbol);
-        const tr = body.insertRow();
-        const name = tr.insertCell();
-        const label = symbol === '现金' ? '纯现金' : symbol;
-        if (item && !item.row.is_pure_cash && symbol !== '现金') {
-          const b = document.createElement('button');
-          b.textContent = label;
-          b.onclick = () => loadAssetAnalysis(item.row.symbol);
-          name.append(b);
-        } else name.textContent = label;
-        if (item) name.style.color = item.color;
-        const pct = item?.row.pct;
-        tr.insertCell().textContent = Number.isFinite(pct) ? pct.toFixed(2)+'%' : '—';
-        tr.insertCell().textContent = '—';
-        tr.insertCell().textContent = '—';
-      }
-      chart.hidden = typeof Chart === 'undefined' || !allocationList.length || allocationList.some(r => !Number.isFinite(r.pct));
-      const signed = allocationList.some(r => r.pct < 0);
-      summary.querySelector('.note').textContent = chart.hidden
-        ? 'GMAS 未启用。当前数据无法绘制持仓环图。'
-        : signed ? '持仓含负权重，按正负方向展示。GMAS 未启用，暂无正式目标。'
-        : 'GMAS 未启用，暂无正式目标和偏离。下表按账户总资产计算。';
-    }
-
-    function renderAllocation() {
-      const tbody = document.getElementById('allocationTableBody');
-      const asOfEl = document.getElementById('allocationDataAsOf');
-      if (asOfEl) asOfEl.textContent = allocationDataAsOf ? '(价格基准日: ' + allocationDataAsOf + ')' : '';
-      if (!tbody) return;
-      if (window.__isCloudMode) renderCloudHoldings(tbody);
-      if (!allocationList.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="p-3 text-center text-slate-500">暂无持仓</td></tr>';
-        if (chartAllocation) { chartAllocation.data.labels = []; chartAllocation.data.datasets[0].data = []; chartAllocation.update(); }
-        return;
-      }
-      const total = allocationList.reduce(function (s, r) { return s + (r.amount || 0); }, 0);
-      tbody.innerHTML = allocationList.map(function (row) {
-        const pctVal = row.pct != null ? Number(row.pct) : (total ? (row.amount / total * 100) : 0);
-        const priceStr = row.price != null ? '$' + Number(row.price).toFixed(2) : '--';
-        const avgStr = row.avg_cost != null && row.avg_cost > 0 ? '$' + Number(row.avg_cost).toFixed(2) : '--';
-        const hasGain = !row.is_pure_cash && row.gain_pct != null;
-        const gainPct = hasGain ? row.gain_pct : 0;
-        const gainStyle = gainPct > 0 ? 'color:#2d8a5e' : gainPct < 0 ? 'color:#D64545' : 'color:#8A9199';
-        const gainStr = hasGain ? (gainPct > 0 ? '+' + gainPct.toFixed(2) + '%' : gainPct.toFixed(2) + '%') : '--';
-        const hide = window.__sensitiveHidden;
-        // 偏离进度条：仅风险资产显示，现金类标的只显示总占比
-        var pctCell;
-        if (row.is_cash) {
-          pctCell = '<td class="p-3 text-right" style="min-width:140px;">'
-            + '<span class="text-xs" style="color:var(--benchmark-gray);">' + pctVal.toFixed(1) + '%</span>'
-            + '<span class="text-xs ml-1" style="color:var(--benchmark-gray);">（现金）</span></td>';
-        } else {
-          var effPct = row.effective_pct != null ? Number(row.effective_pct) : pctVal;
-          var tgt = row.target_pct || 0;
-          var dev = row.deviation_pct || 0;
-          var absDev = Math.abs(dev);
-          var barColor = absDev > 5 ? (dev < 0 ? '#f59e0b' : '#7c3aed') : 'var(--deep-purple)';
-          var tgtMark = tgt > 0 ? '<div style="position:absolute;left:'+Math.min(tgt, 100)+'%;top:0;width:2px;height:100%;background:#BFA960;" title="目标'+tgt+'%"></div>' : '';
-          pctCell = '<td class="p-3 text-right" style="min-width:140px;">'
-            + '<div class="flex items-center justify-end gap-2"><span class="text-xs" style="white-space:nowrap;">'+effPct.toFixed(1)+'%</span>'
-            + '<div style="position:relative;width:80px;height:10px;background:rgba(74,61,124,0.08);border-radius:5px;overflow:visible;">'
-            + '<div style="width:'+Math.min(effPct, 100)+'%;height:100%;border-radius:5px;background:'+barColor+';"></div>'
-            + tgtMark
-            + '</div>'
-            + (tgt > 0 ? '<span class="text-xs" style="color:'+barColor+';white-space:nowrap;">'+(dev>=0?'+':'')+dev.toFixed(1)+'</span>' : '')
-            + '</div></td>';
-        }
-        var isInteractive = !row.is_pure_cash;
-        var cashLabel = row.is_pure_cash ? ' <span class="text-xs" style="color:var(--benchmark-gray);">纯现金</span>' : (row.is_cash ? ' <span class="text-xs" style="color:var(--benchmark-gray);">现金管理</span>' : ' <i class="fas fa-chart-line text-xs" style="color:var(--benchmark-gray);"></i>');
-        return '<tr class="' + (isInteractive ? 'cursor-pointer hover:bg-purple-50 ' : '') + 'transition" data-symbol="' + row.symbol + '"' + (isInteractive ? ' onclick="if(window.__loadAssetAnalysis)window.__loadAssetAnalysis(\'' + row.symbol + '\')"' : '') + '>'
-          + '<td class="p-3 font-medium" style="color:var(--deep-purple);">' + row.symbol + cashLabel + '</td>'
-          + '<td class="p-3 text-right col-shares">' + (hide ? '***' : (row.shares != null ? row.shares : '--')) + '</td>'
-          + '<td class="p-3 text-right col-avg text-slate-500">' + avgStr + '</td>'
-          + '<td class="p-3 text-right">' + priceStr + '</td>'
-          + '<td class="p-3 text-right col-amount">' + (hide ? '***' : (row.amount != null ? '$' + Number(row.amount).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : '')) + '</td>'
-          + '<td class="p-3 text-right" style="' + gainStyle + '">' + gainStr + '</td>'
-          + pctCell
-          + '</tr>';
-      }).join('');
-
-      // 饼图 A：总资产（含现金）
-      var labels = allocationList.map(function (r) { return r.symbol; });
-      // 云端预计算会移除金额，但保留 pct；不能用空金额把所有扇区绘为 0。
-      var hasAmounts = !window.__isCloudMode && total > 0;
-      var values = allocationList.map(function (r) { return hasAmounts ? (r.amount / total * 100) : Number(r.pct || 0); });
-      var ctx = document.getElementById('chartAllocation');
-      if (ctx && !ctx.hidden && typeof Chart !== "undefined") {
-        if (chartAllocation) chartAllocation.destroy();
-        const signed = window.__isCloudMode && values.some(v => v < 0);
-        chartAllocation = new Chart(ctx, {
-          type: signed ? 'bar' : 'doughnut',
-          data: { labels: labels, datasets: [{ data: values, backgroundColor: allocationColors, borderWidth: 0 }] },
-          options: signed ? {
-            indexAxis: 'y', aspectRatio: 0.85,
-            scales: {x:{ticks:{callback:v=>v+'%',maxTicksLimit:3}}},
-            plugins: {legend:{display:false},tooltip:{callbacks:{label:c=>c.parsed.x.toFixed(2)+'%'}}}
-          } : { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } }, tooltip: { callbacks: { label: function(c) { return c.label+': '+c.parsed.toFixed(1)+'%'; } } } } }
-        });
-      }
-      // 饼图 B：风险资产内部比例（排除 BOXX），叠加目标环
-      var riskRows = allocationList.filter(function(r) { return !r.is_cash; });
-      var riskLabels = riskRows.map(function(r) { return r.symbol; });
-      var riskValues = riskRows.map(function(r) { return r.effective_pct || 0; });
-      var targetValues = riskRows.map(function(r) { return r.target_pct || 0; });
-      var ctx2 = document.getElementById('chartRiskAllocation');
-      if (ctx2 && !window.__isCloudMode && typeof Chart !== "undefined") {
-        if (chartRiskAllocation) chartRiskAllocation.destroy();
-        chartRiskAllocation = new Chart(ctx2, {
-          type: 'doughnut',
-          data: {
-            labels: riskLabels,
-            datasets: [
-              { data: riskValues, backgroundColor: ['#4A3D7C', '#BFA960', '#8A9199', '#6B5B95'], borderWidth: 0, label: '实际' },
-              { data: targetValues, backgroundColor: ['rgba(74,61,124,0.2)', 'rgba(191,169,96,0.2)', 'rgba(138,145,153,0.2)', 'rgba(107,91,149,0.2)'], borderWidth: 1, borderColor: ['#4A3D7C', '#BFA960', '#8A9199', '#6B5B95'], label: '目标' },
-            ]
-          },
-          options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } }, tooltip: { callbacks: { label: function(c) { return (c.datasetIndex===0?'实际':'目标')+' '+c.label+': '+c.parsed.toFixed(1)+'%'; } } } } }
-        });
-      }
-    }
-    async function loadAllocation() {
-      const data = await apiGet('/api/allocation');
-      allocationList = Array.isArray(data) ? data : (data && data.rows ? data.rows : []);
-      allocationDataAsOf = (data && data.data_as_of) ? data.data_as_of : '';
-      renderAllocation();
-      // QQQM < 45% 警告 Banner（v1.3.1 目标 60%）
-      var banner = document.getElementById('allocWarningBanner');
-      if (banner) {
-        if (!window.__isCloudMode && data && data.qqqm_warning) {
-          banner.innerHTML = 'QQQM 风险敞口 ' + (data.qqqm_pct || 0) + '% 低于 45%（基于风险资产归一化，排除 BOXX 现金），触发下行强补规则：建议调整至 60:25:15 目标比例';
-          banner.classList.remove('hidden');
-        } else {
-          banner.classList.add('hidden');
-        }
-      }
-      // 默认选中第一行标的，展开归因分析
-      const firstAsset = allocationList.find(r => !r.is_pure_cash && r.symbol !== "现金");
-      if (firstAsset && !_analysisOpenSymbol) {
-        loadAssetAnalysis(firstAsset.symbol);
-      }
-    }
-
     function toggleSensitive() {
       if (window.__isCloudMode) return;
       window.__sensitiveHidden = !window.__sensitiveHidden;
@@ -1260,13 +1171,12 @@
       if (_analysisTradeData) _renderAnalysisTradeTable(_analysisTradeData);
       renderFundTable();
       renderTradesTable();
-      try { renderTradeCalendar(trades); }
+      try { renderTradeCalendar(trades.filter(inLedgerEra)); }
       catch (e) { console.error('renderTradeCalendar 失败（已隔离）:', e); }
       buildReturnsChart(currentPeriod);
       if (_driverData) renderStrategyDriver(_driverData);
       if (_driverActiveKey) _renderDriverDetail(_driverActiveKey);
-      var activeSumBtn = document.querySelector('.sum-period-btn[style*="var(--deep-purple)"]');
-      loadTradeSummary(activeSumBtn ? activeSumBtn.dataset.period : 'all');
+      loadTradeSummary();
       loadSignals();
       __lazyLoaded.signals = true;
       var stressBlock = document.getElementById('stressResultBlock');
@@ -1355,6 +1265,7 @@
       panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       var data = await apiGet('/api/asset-analysis/' + encodeURIComponent(symbol));
+      if (_analysisOpenSymbol !== symbol) return;
       if (!data || data.error) {
         if (phEl) phEl.textContent = data ? data.error : '请求失败';
         return;
@@ -1364,7 +1275,8 @@
       var labels = data.price_series.map(function(p) { return p.date.slice(5); });
       var fullDates = data.price_series.map(function(p) { return p.date; });
       var priceData = data.price_series.map(function(p) { return p.close; });
-      var costData = data.cost_series.map(function(c) { return c.vwac; });
+      var hideCost = window.__isCloudMode || window.__sensitiveHidden || !Array.isArray(data.cost_series);
+      var costData = hideCost ? [] : data.cost_series.map(function(c) { return c.vwac; });
 
       // 散点数据：用标签字符串作为 x，确保散点精确对齐日期轴
       var dateToLabel = {};
@@ -1378,7 +1290,7 @@
       (data.buy_points || []).forEach(function(bp) {
         var idx = fullDates.indexOf(bp.date);
         if (idx < 0) return;
-        var meta = { date: bp.date, shares: bp.shares, label: bp.label, type: bp.type, price: bp.price };
+        var meta = { date: bp.date, shares: bp.shares, label: bp.label || bp.type, type: bp.type, price: bp.price };
         if (bp.type === '投弹') {
           toundanLine[idx] = bp.price;
           toundanMeta[idx] = meta;
@@ -1389,10 +1301,6 @@
       });
 
       // --- Chart.js ---
-      if (typeof Chart === 'undefined') {
-        if (phEl) phEl.textContent = '图表组件暂不可用';
-        return;
-      }
       if (phEl) phEl.style.display = 'none';
       var ctx = document.getElementById('chartAssetAnalysis');
       if (!ctx) return;
@@ -1408,11 +1316,11 @@
               data: priceData,
               borderColor: '#4A3D7C',
               backgroundColor: 'rgba(74,61,124,0.04)',
-              fill: { target: 1, above: 'rgba(13,148,136,0.12)', below: 'rgba(220,38,38,0.10)' },
+              fill: hideCost ? false : { target: 1, above: 'rgba(13,148,136,0.12)', below: 'rgba(220,38,38,0.10)' },
               tension: 0.3, borderWidth: 2, pointRadius: 0, order: 2,
             },
             {
-              label: '平均成本 (VWAC)',
+              label: '平均成本 (VWAC)', hidden: hideCost,
               data: costData,
               borderColor: '#BFA960',
               borderDash: [6, 3],
@@ -1443,7 +1351,7 @@
           responsive: true, maintainAspectRatio: false,
           interaction: { intersect: false, mode: 'nearest' },
           plugins: {
-            legend: { position: 'top', labels: { color: '#2d2a3e', usePointStyle: true, font: { size: 11 } } },
+            legend: { position: 'top', labels: { filter: item => !hideCost || item.datasetIndex !== 1, color: '#2d2a3e', usePointStyle: true, font: { size: 11 } } },
             tooltip: {
               filter: function(item) { return item.raw != null; },
               callbacks: {
@@ -1467,6 +1375,9 @@
       // --- 性能指标卡片 ---
       if (metricsEl && data.metrics) {
         var m = data.metrics;
+        if (hideCost || m.avg_cost == null || m.yoc_pct == null) {
+          metricsEl.textContent = '现价 $' + m.current_price + ' · 持仓成本已隐藏';
+        } else {
         var yocColor = m.yoc_pct >= 0 ? '#0d9488' : '#dc2626';
         var ddColor = m.max_drawdown_pct < 0 ? '#dc2626' : '#0d9488';
         var ddPeriod = m.max_drawdown_period ? m.max_drawdown_period.start + ' ~ ' + m.max_drawdown_period.end : '--';
@@ -1487,6 +1398,7 @@
           '<div class="rounded-xl p-4" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">Yield on Cost</div><div class="text-2xl font-bold mt-1" style="color:'+yocColor+';">' + (m.yoc_pct>=0?'+':'') + m.yoc_pct + '%</div><div class="text-xs mt-1" style="color:var(--benchmark-gray);">均价 $'+Number(m.avg_cost).toFixed(2)+' → 现价 $'+m.current_price+'</div></div>'
           + '<div class="rounded-xl p-4" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">策略贡献度 (Alpha)</div><div class="mt-2">' + alphaHtml + '</div><div class="text-xs mt-2" style="color:var(--benchmark-gray);">买入价 vs 后30日均价</div></div>'
           + '<div class="rounded-xl p-4" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">最大持仓压力</div><div class="text-2xl font-bold mt-1" style="color:'+ddColor+';">' + m.max_drawdown_pct + '%</div><div class="text-xs mt-1" style="color:var(--benchmark-gray);">' + ddPeriod + '</div></div>';
+        }
       }
 
       // --- 交易归因明细表格 ---
@@ -1505,61 +1417,153 @@
       }
     });
 
+const gmAssets = ['QLD','QQQM','BRK.B','IAU','BOXX','现金'];
+const gmColors = ['#574389','#967cd7','#227975','#c69b3b','#537ca8','#c2c6ce'];
+let gmSnapshot, allocationRequest = 0;
+function gmText(x) {
+  const span = document.createElement('span');
+  span.textContent = x ?? '—';
+  return span.innerHTML;
+}
+function gmPercent(x) {
+  return Number.isFinite(x) ? (100*x).toFixed(2)+'%' : '—';
+}
+function gmTarget(snap) {
+  const w = snap?.weights;
+  return Array.isArray(w) && w.length===5 && w.every(n=>Number.isFinite(n)&&n>=0)
+    && Math.abs(w.reduce((a,b)=>a+b,0)-1)<1e-8 ? w : null;
+}
+function gmPie(values,label) {
+  let end=0;
+  const stops=values.map((v,i)=>{
+    const start=end;
+    end+=v;
+    return gmColors[i%gmColors.length]+' '+start+'% '+end+'%';
+  });
+  const valid=end>0 && values.every(v=>Number.isFinite(v)&&v>=0);
+  return '<div style="text-align:center">'+label+(valid?
+    '<div class="ring" role="img" aria-label="'+label+'" style="background:conic-gradient('+stops.join(',')+')"></div>':
+    '<p>暂无可绘制比例</p>')+'</div>';
+}
+function renderAllocation() {
+  const target=gmTarget(gmSnapshot);
+  const rows=gmAssets.map(symbol=>allocationList.find(r=>r.symbol===symbol)||{symbol,pct:0,amount:0})
+    .concat(allocationList.filter(r=>!gmAssets.includes(r.symbol)));
+  const total=rows.reduce((sum,r)=>sum+(r.amount||0),0);
+  var hasAmounts = total > 0;
+  const actual=rows.map(function(r){ return hasAmounts ? (r.amount / total * 100) : Number(r.pct || 0); });
+  const goal=rows.map((_,i)=>(target?.[i]||0)*100);
+  const valid=target && actual.some(v=>v>0);
+  const drift=actual.slice(0,5).reduce((sum,v,i)=>sum+Math.abs(v-goal[i]),0);
+  const root=_$('gm-allocation');
+  root.innerHTML=`<h2>资产配置</h2>行情日 ${gmText(allocationDataAsOf||null)} · 正式定档 ${gmText(gmSnapshot?.as_of)} ${gmText(gmSnapshot?.gear)}
+    <article><div class="pair">${gmPie(actual,'当前持仓')}${gmPie(goal,'正式目标')}</div>
+    ${rows.some(r=>r.amount<0)?'<p role="alert">数据待核实 · 账户存在负余额，暂停执行。下表保留账本实际值。</p>':''}
+    ${target?'':gmSnapshot?'数据待核实 · 正式定档异常':'尚无有效定档，正式目标和偏离将在定档后展示'}
+    <table><thead><tr><th>资产</th><th>实际</th><th>目标</th><th>偏离</th></tr></thead><tbody>
+    ${rows.map((r,i)=>`<tr><td><span style="color:${gmColors[i%6]}">●</span> ${r.symbol==='现金'?'纯现金':
+      '<button data-row="'+i+'">'+gmText(r.symbol)+'</button>'}</td><td>${actual[i].toFixed(2)}%</td>
+      <td>${target?goal[i].toFixed(2)+'%':'—'}</td><td>${valid?_pct(actual[i]-goal[i]):'—'}</td></tr>`).join('')}
+    </tbody></table><p>总漂移 ${valid?drift.toFixed(2)+'%':'—'} · 纳指名义敞口 ${(2*actual[0]+actual[1]).toFixed(2)}%</p>
+    <p class="note">QLD 主动上限 40% · ${actual[0]>40?'自然漂移超限，不单独触发交易':'未超限'}</p>
+    <details><summary>持仓明细</summary>${rows.map(r=>gmText(r.symbol)+' · '+_usd(r.amount)+(r.price!=null?' · 单价 $'+Number(r.price).toFixed(2)+' · '+gmText(_m(r.shares))+' 股':'')).join('<br>')}</details></article>`;
+  root.querySelectorAll('[data-row]').forEach(b=>b.onclick=()=>loadAssetAnalysis(rows[b.dataset.row].sourceSymbol||rows[b.dataset.row].symbol));
+}
+async function loadAllocation() {
+  const id=++allocationRequest;
+  _$('gm-allocation').textContent='加载配置…';
+  const [data,history]=await Promise.all([apiGet('/api/allocation'),apiGet('/api/gmas/signal-history')]);
+  if(id!==allocationRequest) return;
+  if(!Array.isArray(data?.rows)||!Array.isArray(history?.entries)||
+     data.rows.some(r=>!Number.isFinite(r?.pct)||(!window.__isCloudMode &&
+        (!Number.isFinite(r.amount)||(r.shares>0 && !(r.price>0)))))){
+    allocationList=[];
+    gmSnapshot=null;
+    _$('gm-allocation').textContent='数据待核实 · 配置加载失败，请重新进入';
+    return;
+  }
+  gmSnapshot=history.entries.at(-1);
+  const merged=new Map();
+  for(const row of data.rows){
+    const symbol=row.symbol==='BRK-B'?'BRK.B':row.symbol;
+    const prior=merged.get(symbol);
+    if(!prior) merged.set(symbol,{...row,symbol,sourceSymbol:row.symbol});
+    else for(const key of ['amount','shares','pct']){
+      prior[key]=prior[key]==null||row[key]==null?null:prior[key]+row[key];
+    }
+  }
+  allocationList=[...merged.values()];
+  allocationDataAsOf=data.data_as_of;
+  updateGlobalStatusBar({dataAsOf:gmText(allocationDataAsOf)});
+  renderAllocation();
+}
+
 // --- tab: history ---
 // ========== 交易历史：出入金与交易（数据由 loadFundRecords / loadTrades 拉取）==========
-    let fundFailed = false, tradesFailed = false;
-    let fundRequest = 0, tradeRequest = 0, summaryGeneration = 0, summaryPeriod = 'all';
-    function historyText(value) {
-      const node = document.createElement('span');
-      node.textContent = value ?? '';
-      return node.innerHTML;
+    let ledgerBoundary = '', summaryPeriod = 'all', summaryGeneration = 0, ledgerGeneration = 0;
+    const ledgerEvents = new Map();
+    const ledgerReasons = {initial_transition:'首次切换', gear_change:'换挡', drift:'漂移越界', cash_fill:'入金填坑'};
+    function ledgerEra() {
+      return document.getElementById('tradeEra')?.value || 'all';
     }
-    function historyCount(id, anchor, text) {
-      let label = document.getElementById(id);
-      if (!label) {
-        label = document.createElement('p');
-        label.id = id;
-        label.className = 'text-sm mb-2 text-slate-600';
-        label.setAttribute('role', 'status');
-        document.getElementById(anchor).before(label);
-      }
-      label.textContent = text;
+    function inLedgerEra(row) {
+      const era = ledgerEra();
+      return era === 'all' || !!ledgerBoundary && (era === 'gmas' ? row.date >= ledgerBoundary : row.date < ledgerBoundary);
     }
+    function batchNote(row) {
+      if (window.__isCloudMode || !(row.batch_id || row.signal_month || row.rebalance_reason)) return '';
+      const event = ledgerEvents.get(row.batch_id);
+      const status = {partial:'部分成交',completed:'已完成',skipped:'跳过',deferred:'延期',exception:'异常'};
+      const matched = event && (!row.signal_month || event.month === row.signal_month);
+      return '<div class="text-xs mt-1" style="overflow-wrap:anywhere;max-width:16rem">' +
+        '批次 ' + gmText(_m(row.batch_id || '未关联')) + ' · 月末 ' + gmText(row.signal_month || event?.month) +
+        ' · ' + gmText(ledgerReasons[row.rebalance_reason] || '原因未知') + ' · 执行 ' + gmText(row.date) +
+        ' · 批次状态 ' + (matched && status[event.state] || '未知') + '</div>';
+    }
+    document.addEventListener('change', function(e) {
+      if (e.target.id !== 'tradeEra') return;
+      renderFundTable();
+      renderTradesTable();
+      renderTradeCalendar(trades.filter(inLedgerEra));
+      loadTradeSummary();
+    });
+    let fundFailed=false, tradesFailed=false;
     function renderFundTable() {
       const tbody = document.getElementById('fundTableBody');
       if (!tbody) return;
       if (fundFailed) {
-        tbody.innerHTML = '<tr><td colspan="4" class="p-3">出入金数据暂不可用</td></tr>';
+        tbody.innerHTML='<tr><td colspan="4">数据待核实</td></tr>';
         return;
       }
       const withIndex = fundRecords.map(function (r, i) { return Object.assign({}, r, { _i: i }); });
-      const sorted = sortByDateDesc(withIndex, 'date');
+      const sorted = sortByDateDesc(withIndex.filter(inLedgerEra), 'date');
       if (!sorted.length) {
         tbody.innerHTML = '<tr><td colspan="4" class="p-3 text-center text-slate-500">暂无出入金记录</td></tr>';
         return;
       }
       var hide = window.__sensitiveHidden;
-      var cloud = window.__isCloudMode;
+      var cloud = window.__isCloudMode || window.__acceptanceReadOnly;
       tbody.innerHTML = sorted.map(function (r) {
         const amt = Number(r.amount);
         var amtStr = hide ? '***' : ((amt >= 0 ? '+' : '') + '$' + amt.toLocaleString());
         var ops = cloud ? '' : '<td class="p-3"><div class="flex justify-between items-center gap-2 whitespace-nowrap"><button type="button" class="btn-fund-edit px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-sm whitespace-nowrap" data-index="' + r._i + '">编辑</button><button type="button" class="btn-fund-delete px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 text-sm whitespace-nowrap" data-index="' + r._i + '">删除</button></div></td>';
-        return '<tr data-index="' + r._i + '"><td class="p-3">' + historyText(r.date) + '</td><td class="p-3 text-right">' + amtStr + '</td><td class="p-3">' + historyText(hide ? '***' : r.note || '-') + '</td>' + ops + '</tr>';
+        return '<tr data-index="' + r._i + '"><td class="p-3">' + r.date + '</td><td class="p-3 text-right">' + amtStr + '</td><td class="p-3">' + gmText(hide ? '***' : r.note || '-') + '</td>' + ops + '</tr>';
       }).join('');
     }
 
     var _typeTagStyle = {
       '定投': 'background:#4A3D7C;color:#fff;', '投弹': 'background:#BFA960;color:#2d2a3e;',
       '投机': 'background:#e2e8f0;color:#475569;', '现金管理': 'background:#94a3b8;color:#fff;',
+      '再平衡': 'background:#246450;color:#fff;',
       '分红': 'background:#0d9488;color:#fff;',
       '合股拆股': 'background:#c2410c;color:#fff;',
     };
     function _typeTag(t) {
       var s = _typeTagStyle[t] || 'background:#e2e8f0;color:#475569;';
-      return '<span class="px-2 py-0.5 rounded text-xs" style="'+s+'">' + historyText(t || '--') + '</span>';
+      return '<span class="px-2 py-0.5 rounded text-xs" style="'+s+'">' + (t||'--') + '</span>';
     }
-    var TRADE_TYPE_FILTER_OPTIONS = ['定投', '投弹', '投机', '现金管理', '分红', '合股拆股'];
-    var TRADE_TYPE_FILTER_DEFAULT = ['定投', '投弹', '投机'];
+    var TRADE_TYPE_FILTER_OPTIONS = ['定投', '投弹', '投机', '再平衡', '现金管理', '分红', '合股拆股'];
+    var TRADE_TYPE_FILTER_DEFAULT = ['定投', '投弹', '投机', '再平衡'];
     function _setTradeTypeFilterBtnStyle(btn, active) {
       if (!btn) return;
       if (active) {
@@ -1607,16 +1611,18 @@
       var set = {};
       (trades || []).forEach(function (r) { if (r && r.symbol) set[r.symbol] = true; });
       var symbols = Object.keys(set).sort();
-      sel.replaceChildren(new Option('全部', '__all__'));
-      symbols.forEach(symbol => sel.add(new Option(symbol, symbol)));
+      var html = '<option value="__all__">全部</option>';
+      symbols.forEach(function (s) {
+        html += '<option value="' + s + '">' + s + '</option>';
+      });
+      sel.innerHTML = html;
       sel.value = (prev === '__all__' || symbols.indexOf(prev) >= 0) ? prev : '__all__';
     }
     function renderTradesTable() {
       const tbody = document.getElementById('tradesTableBody');
       if (!tbody) return;
       if (tradesFailed) {
-        historyCount('tradeFilterCount', 'tradeFilterTypeGroup', '交易数据暂不可用');
-        tbody.replaceChildren();
+        tbody.innerHTML='<tr><td colspan="9">数据待核实</td></tr>';
         return;
       }
       const withIndex = trades.map(function (r, i) { return Object.assign({}, r, { _i: i }); });
@@ -1624,15 +1630,15 @@
       var symFilter = symSel ? symSel.value : '__all__';
       var typeFilters = getSelectedTradeTypes();
       var filtered = withIndex.filter(function (r) {
+        if (!inLedgerEra(r)) return false;
         if (symFilter !== '__all__' && r.symbol !== symFilter) return false;
         if (!typeFilters.length) return false;
         if (typeFilters.indexOf(r.type || '') < 0) return false;
         return true;
       });
       const sorted = sortByDateDesc(filtered, 'date');
-      historyCount('tradeFilterCount', 'tradeFilterTypeGroup', '已选 ' + sorted.length + ' / ' + trades.length + ' 笔');
       var hide = window.__sensitiveHidden;
-      var cloud = window.__isCloudMode;
+      var cloud = window.__isCloudMode || window.__acceptanceReadOnly;
       if (!sorted.length) {
         var emptyText = trades.length === 0 ? '暂无交易明细' : '当前筛选下无交易明细';
         var colSpan = cloud ? 5 : 9;
@@ -1649,7 +1655,7 @@
         var commStr = hide ? '***' : ('$' + Number(r.commission || 0).toFixed(2));
         var totalAmt = (r.price != null && r.shares != null) ? r.price * r.shares : null;
         var totalStr = hide ? '***' : (totalAmt != null ? '$' + totalAmt.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '--');
-        return '<tr data-index="' + r._i + '"><td class="p-3">' + historyText(r.date) + '</td><td class="p-3">' + historyText(r.symbol) + '</td><td class="p-3">' + historyText(r.action) + '</td><td class="p-3 text-right">' + priceStr + '</td><td class="p-3 text-right cloud-hide-col">' + sharesStr + '</td><td class="p-3 text-right col-commission cloud-hide-col">' + commStr + '</td><td class="p-3 text-right cloud-hide-col">' + totalStr + '</td><td class="p-3 col-type">' + _typeTag(r.type) + autoBadge + '</td>' + ops + '</tr>';
+        return '<tr data-index="' + r._i + '"><td class="p-3">' + r.date + '</td><td class="p-3">' + r.symbol + '</td><td class="p-3">' + r.action + '</td><td class="p-3 text-right">' + priceStr + '</td><td class="p-3 text-right cloud-hide-col">' + sharesStr + '</td><td class="p-3 text-right col-commission cloud-hide-col">' + commStr + '</td><td class="p-3 text-right cloud-hide-col">' + totalStr + '</td><td class="p-3 col-type">' + _typeTag(r.type) + autoBadge + batchNote(r) + '</td>' + ops + '</tr>';
       }).join('');
     }
     async function loadTradeSummary(period) {
@@ -1661,18 +1667,16 @@
         btn.style.color = active ? '#fff' : 'var(--deep-purple)';
       });
       const money = {sumInflow:'total_inflow', sumOutflow:'total_outflow', sumCommission:'total_commission'};
-      historyCount('tradeCount', 'tradeSummaryBar', '天府 v1.3.1 · 汇总加载中…');
-      for (const id of [...Object.keys(money), 'sumCashUtil']) document.getElementById(id).textContent = '—';
-      const data = await apiGet('/api/trade-summary?period=' + summaryPeriod);
+      for (const id of [...Object.keys(money), 'sumCashUtil', 'tradeCount']) document.getElementById(id).textContent = '—';
+      const data = await apiGet('/api/trade-summary?period=' + summaryPeriod + '&era=' + ledgerEra());
       if (ticket !== summaryGeneration) return;
-      document.getElementById('tradeCount').textContent = '天府 v1.3.1 · ' +
-        ({all:'全部',year:'本年',month:'本月'}[summaryPeriod]) +
-        (!data ? '汇总暂不可用' : data.trade_count == null ? '汇总' : '成交 ' + data.trade_count + ' 笔');
+      document.getElementById('tradeCount').textContent = data?.trade_count == null ? '暂无有效汇总' : '成交 ' + data.trade_count + ' 笔';
       for (const [id,key] of Object.entries(money)) {
         document.getElementById(id).textContent = window.__isCloudMode ? '***' : data?.[key] == null ? '—' : _usd(data[key]);
       }
       if (data?.cash_utilization_pct != null) document.getElementById('sumCashUtil').textContent = data.cash_utilization_pct + '%';
     }
+    let fundRequest = 0;
     async function loadFundRecords() {
       const ticket = ++fundRequest;
       const data = await apiGet('/api/fund-records');
@@ -1682,14 +1686,21 @@
       renderFundTable();
     }
     async function loadTrades() {
-      const ticket = ++tradeRequest;
-      const data = await apiGet('/api/trades');
-      if (ticket !== tradeRequest) return;
+      const ticket = ++ledgerGeneration;
+      const [data, settings, book] = await Promise.all([apiGet('/api/trades'), apiGet('/api/gmas/settings'),
+        window.__isCloudMode ? null : apiGet('/api/gmas/signal-history')]);
+      if (ticket !== ledgerGeneration) return;
+      ledgerBoundary = settings?.v2_start_date || '';
+      ledgerEvents.clear();
+      for (const entry of book?.entries || []) {
+        for (const event of entry.events || []) ledgerEvents.set(event.batch_id, {month:entry.signal_month,state:event.status});
+      }
+      renderFundTable();
       tradesFailed = !Array.isArray(data);
       trades = Array.isArray(data) ? data : [];
       refreshTradeSymbolOptions();
       renderTradesTable();
-      try { renderTradeCalendar(trades); }
+      try { renderTradeCalendar(trades.filter(inLedgerEra)); }
       catch (e) { console.error('renderTradeCalendar 失败（已隔离）:', e); }
     }
 
@@ -1715,13 +1726,20 @@
         if (window.__isCloudMode && hsub === 'fund') hsub = 'trades';
         showHistoryTab(hsub, true);
       }
-      if (sectionId === 'review' && !_skipHash) window.__reviewSubTab('live', true);
       // 懒加载：首次切换到信号/复盘时才触发耗时 API
-      if (sectionId === 'signals' && !__lazyLoaded.signals) {
+      if (sectionId === 'returns') loadReturnsOverview();
+      if (sectionId === 'allocation') loadAllocation();
+      if (sectionId === 'history') {
+        if (!window.__isCloudMode) loadFundRecords();
+        loadTrades();
+        loadTradeSummary('all');
+      }
+      if (sectionId === 'signals') {
         __lazyLoaded.signals = true;
         loadSignals();
       }
-      if (sectionId === 'review' && !__lazyLoaded.review) {
+      if (sectionId === 'review' && gmReviewMode === 'stress') loadStressTest();
+      if (sectionId === 'review') {
         __lazyLoaded.review = true;
         var activeRevBtn = document.querySelector('.review-period-btn.review-period-active');
         loadStrategyReview(activeRevBtn ? activeRevBtn.dataset.rp : 'all');
@@ -1753,513 +1771,290 @@
     }
 
 // --- tab: signals ---
-// ========== 天府 v1.0 决策中心渲染 ==========
+// ========== GMAS 决策中心渲染 ==========
     function _$(id) { return document.getElementById(id); }
     function _usd(v) { if (window.__sensitiveHidden) return '***'; return v != null ? '$' + Number(v).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : '--'; }
     function _m(v) { return window.__sensitiveHidden ? '***' : v; }
     function _pct(v) { return v != null ? (v >= 0 ? '+' : '') + Number(v).toFixed(2) + '%' : '--'; }
     function _pctColor(v) { return v != null && v < 0 ? 'color:#dc2626;' : v != null && v > 0 ? 'color:#0d9488;' : ''; }
 
-    // B: SVG sparkline 辅助函数
-    function _sparkSvg(entries, w, h) {
-      if (!entries || entries.length < 2) return '';
-      var vals = entries.map(function(e) { return e.value != null ? e.value : 0; });
-      var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
-      var range = mx - mn || 1;
-      var pts = vals.map(function(v, i) {
-        return Math.round(i / (vals.length - 1) * w) + ',' + Math.round((1 - (v - mn) / range) * (h - 4) + 2);
-      }).join(' ');
-      var lastX = w, lastY = Math.round((1 - (vals[vals.length-1] - mn) / range) * (h - 4) + 2);
-      return '<svg width="'+w+'" height="'+h+'" style="display:inline-block;vertical-align:middle;margin-left:6px;">'
-        + '<polyline points="'+pts+'" fill="none" stroke="#8A9199" stroke-width="1.5" stroke-linejoin="round"/>'
-        + '<circle cx="'+lastX+'" cy="'+lastY+'" r="2.5" fill="var(--deep-purple)"/>'
-        + '</svg>';
+const gmLabels={
+  G1_safe:'杠杆安全条件满足',G2_regular:'常规配置',G2_rate:'利率冲击',G3_bear:'防御配置',G4_all_bear:'全熊防御',G4_acute:'急性危机',
+  pending:'待执行',partial:'部分完成',completed:'已执行',exception:'异常',skipped:'已跳过',deferred:'已顺延',
+  ready:'行情完整',provisional:'盘中暂估',stale:'行情过期',invalid:'数据异常',unavailable:'数据不可用',
+  hold:'死区内保持',exit:'清零非目标仓位',drift:'漂移触发',gear_change:'换挡必调',initial_transition:'首次建仓',cash_fill:'增量补缺',
+  negative_balance:'数据待核实 · 现金或持仓异常',blocked:'暂停执行',not_ready:'数据未就绪',outside_window:'非执行日',closed:'批次已关闭',window_missed:'已收盘，需复核',
+  unreconciled:'待核对可用资金',pending_orders:'有未清挂单',before_start:'尚未到分界日',revision_required:'需复核行情修订',
+  fractional_exit:'存在零股待处理',no_affordable_trade:'资金不足一个交易单位',none:'无新增资金',posted:'已入账资金'
+};
+function gmLabel(key){return gmText(gmLabels[key]??key);}
+function gmDimensions(s){
+  const m=s.monitor?.macro||{}, f=s.flags||{}, x=s.indicators||{};
+  const dims=[
+    ['趋势',f.long==null?'—':f.long?'长期成立':f.mid?'中期成立':'未成立','q q200 q50 ts c20','长期 Q > 0.985 × Q200。中期 Q > Q50、TS < 0.98 且 C20 > −0.005'],
+    ['波动',m.vol,'ts v15 v10','TS < 0.99 且 V15 < 25 或满足修复条件（TS < 0.94、V10 < −0.05、V15 ≤ 31）得 1，否则 TS < 1.03 且 V15 < 32 得 0.5。修复 '+gmText(m.healing)],
+    ['信用',m.credit,'c c100 c63','C > C100 得 0.6，C63 > −0.01 加 0.4'],
+    ['利率',m.rate,'d move','D > 0.50 且 MOVE > 105 得 0.2，否则 D > 0.35 或 MOVE > 118 得 0.6，其余 1'],
+    ['广度',m.breadth,'XLY SMH RSP','相对均线差 > 0 分别计 0.40、0.35、0.25']
+  ];
+  return '<div class="dims">'+dims.map(([title,value,keys,rule])=>
+    `<details><summary>${title} · ${gmText(value)}</summary>${keys.split(' ').map(k=>k.toUpperCase()+' '+(x[k]?.toFixed(5)??'—')).join('<br>')}<p>${rule}</p></details>`).join('')+'</div>';
+}
+function gmOrders(plan){
+  if(!plan.simulation && !plan.execution_allowed) return '';
+  const leg=(name,rows)=>'<h3>'+name+'</h3>'+ (rows.map(r=>
+    `<p>${gmText(r.symbol)} · ${gmText(_m(r.quantity))} 股 × $${Number(r.price).toFixed(2)} · ${_usd(r.amount)}</p>`).join('')||'无');
+  return leg('01 卖出',plan.sell_orders)+leg('02 买入',plan.buy_orders)+
+    (plan.sell_orders.length?'<p class="note">卖出成交入账后重新核对资金，再计算买入。</p>':'')+
+    `<h3>03 资金复核</h3>预算 ${_usd(plan.budget)} · 费用 ${_usd(plan.fees)} · 剩余 ${_usd(plan.cash_after)} · 残余漂移 ${gmPercent(plan.residual_drift)}`;
+}
+function gmLocal(cfg,p){
+  if(window.__isCloudMode) return '<p class="note">云端只读 · 不可执行</p>';
+  if(window.__acceptanceReadOnly) return '<p class="note">只读验收模式 · 不可执行</p>';
+  const refs=cfg.fund_refs||[];
+  return `<article><button id="gm-reload">卖出后重算 / 刷新</button>
+    ${p.ledger_version?`<form id="gm-check"><label>券商可用现金（USD） <input name="available" required type="number" min="0" step=".01"></label>
+      <label><input type="checkbox" required> 已核实成交入账且无未清挂单</label><button>确认资金并重算</button></form>`:''}
+    <form id="gm-preview"><label>模拟新增资金（USD） <input name="cash" required type="number" min="0" step=".01"></label><button>模拟调仓</button></form>
+    <div id="gm-result"></div></article>
+    <details><summary>业务设置 · 固定死区 8%</summary><form id="gm-settings">
+    <label>分界日 <input required name="start" type="date"></label>
+    <label>交易单位（股） <input required name="step" type="number" min="0.000001" max="1" step="any"></label>
+    <label>资金来源 <select name="source"><option value="none">无新增资金</option><option value="posted">已入账资金</option></select></label>
+    ${refs.map((ref,i)=>`<label><input type="checkbox" name="ref" value="${i}" ${cfg.linked_fund_ids?.includes(ref)?'checked':''}> 入金记录 ${i+1} · ${gmText(_m(ref))}</label>`).join('')}
+    <button>保存并重新核对资金</button></form></details>`;
+}
+let signalRequest=0;
+async function loadSignals(){
+  const root=_$('gm-signals'), id=++signalRequest;
+  root.textContent='加载月末定档与监控数据…';
+  const s=await apiGet('/api/gmas/signals');
+  const [p,cfg,h]=await Promise.all(['rebalance','settings','signal-history'].map(k=>apiGet('/api/gmas/'+k)));
+  if(id!==signalRequest) return;
+  const a=s?.confirmed, w=gmTarget(a), cloud=window.__isCloudMode;
+  if(!s?.quality||!p?.decision||!cfg||!Array.isArray(h?.entries)||
+    (a&&!w)||a?.as_of!==h.entries.at(-1)?.as_of||a?.revision!==h.entries.at(-1)?.revision||
+    (p.snapshot_id&&p.snapshot_id!==a?.snapshot_id)||(p.revision!=null&&p.revision!==cfg.revision)||
+    (p.targets&&JSON.stringify(p.targets)!==JSON.stringify(w))){
+    root.innerHTML='数据待核实 · 加载失败或快照不一致，已暂停执行。<button>重试</button>';
+    root.querySelector('button').onclick=loadSignals;
+    return;
+  }
+  updateGlobalStatusBar({dataAsOf:gmText(s.quality.as_of)});
+  const age=Date.now()-Date.parse(p.quote_time);
+  const fresh=age>=0&&age<600000;
+  const missing=cloud?[]:(s.quality.missing_symbols||[]);
+  const allowed=!window.__acceptanceReadOnly&&fresh&&!cloud&&w&&['pending','partial','deferred'].includes(a.execution_status)&&
+    p.quote_time && p.quote_time===s.quality.fetched_at&&p.snapshot_id===a.snapshot_id&&p.execution_allowed===true&&s.quality.status==='ready'&&!s.issue&&!s.review_required;
+  root.innerHTML=`<article class="hero"><div class="gold">GMAS · 最近正式定档　${gmText(a?.as_of)}</div>
+    <h2>${a?gmText(a.gear)+' · '+gmLabel(a.scenario):'暂无正式定档'}</h2>
+    <p>执行日 ${gmText(a?.deferred_to||a?.execution_date)} · ${cloud?'云端只读':gmLabel(a?.execution_status)} · ${allowed?'可按清单手动执行':'不可执行'}</p>
+    ${!a?'<p>等待正式定档 · 实盘分界日 '+gmText(cfg.v2_start_date)+'</p>':''}
+    ${s.issue||!['ready','provisional'].includes(s.quality.status)?'<p>数据待核实 · 暂停执行</p>':''}
+    <p class="gold">月中不交易，仅月末收盘定档</p></article>
+    <article><h3>监控候选 · ${gmText(s.monitor?.gear)} ${gmLabel(s.monitor?.scenario)}</h3>
+    数据日 ${gmText(s.quality.as_of)} · ${s.quality.status==='partial'?'数据不全':gmLabel(s.quality.status)} · 宏观分 ${gmText(s.monitor?.macro?.score)}
+    <p>采集 ${gmText(s.quality.fetched_at)} · 仅供观察</p>
+    ${missing.map(k=>gmText(k)+' · '+gmText(s.quality.reasons?.[k])).join(' / ')}
+    ${gmDimensions(s)}</article>
+    <article><h3>正式目标</h3>${w?`<table><tr>${w.map((_,i)=>'<th>'+gmAssets[i]+'</th>').join('')}</tr><tr>${w.map(v=>'<td>'+gmPercent(v)+'</td>').join('')}</tr></table>`: '等待月末定档'}
+    <p>定档漂移 ${gmPercent(p.drift)} · 最新漂移 ${gmPercent(p.latest_drift)} · 死区 8% · ${cloud?'资金信息已隐藏':gmLabel(cfg.cash_source)}</p>
+    <p class="note">${p.execution_allowed&&!fresh?"报价失效，请刷新":gmLabel(p.decision)} · ${gmLabel(p.block_reason||p.reason||s.issue||a?.scenario)} ${a?.defer_suggested?'FOMC 建议顺延，待确认':''}</p>
+    ${allowed?gmOrders(p):''}</article>
+    <div id="gm-error" role="alert"></div>${gmLocal(cfg,p)}
+    <details><summary>正式月末历史 · ${h.entries.length}</summary>${h.entries.slice().reverse().map(r=>gmText(r.as_of)+' · '+gmText(r.gear)+' · '+gmLabel(r.scenario)+' · 修订 '+gmText(r.revision)).join('<br>')||'暂无历史'}</details>
+    <a class="underline" href="#review/archive">查看 v1.3.1 只读归档 →</a>`;
+  if(cloud||window.__acceptanceReadOnly) return;
+  if(allowed) setTimeout(()=>{
+    if(id!==signalRequest) return;
+    ++signalRequest;
+    root.innerHTML='清单需刷新，请重新核对资金。<button>刷新</button>';
+    root.querySelector('button').onclick=loadSignals;
+  },Math.min(60000,600000-age));
+  _$('gm-reload').onclick=loadSignals;
+  const form=_$('gm-settings');
+  form.elements.start.value=cfg.v2_start_date;
+  form.elements.step.value=cfg.quantity_step;
+  form.elements.source.value=cfg.cash_source;
+  root.onsubmit=async e=>{
+    e.preventDefault();
+    if(id!==signalRequest) return;
+    const data=new FormData(e.target);
+    const preview=e.target.id==='gm-preview';
+    const step=Number(data.get('step'));
+    const body=preview?{cash_source:'simulated',new_cash:Number(data.get('cash'))}:
+      e.target===form?{revision:cfg.revision,v2_start_date:data.get('start'),quantity_step:step,
+        allow_fractional_shares:step<1,cash_source:data.get('source'),
+        linked_fund_ids:data.get('source')==='posted'?data.getAll('ref').map(i=>cfg.fund_refs[i]):[]}:
+      {revision:cfg.revision,reconciliation:{ledger_version:p.ledger_version,pending:false,available:Number(data.get('available'))}};
+    root.querySelectorAll('button').forEach(b=>b.disabled=true);
+    _$('gm-result').textContent='';
+    const res=await apiPost('/api/gmas/'+(preview?'rebalance/preview':'settings/update'),body);
+    if(id!==signalRequest) return;
+    root.querySelectorAll('button').forEach(b=>b.disabled=false);
+    if(!preview) {
+      await loadSignals();
+      if(!res.ok) window.alert('保存失败，请核对 '+(res.data?.error_code||'网络连接'));
+      return;
     }
-
-    // A: 数据新鲜度倒计时
-    var _signalsTimer = null;
-    var _signalsComputedAt = null;
-    function _startFreshnessTimer() {
-      if (_signalsTimer) clearInterval(_signalsTimer);
-      var els = document.querySelectorAll('.freshness-timer');
-      _signalsTimer = setInterval(function() {
-        if (!_signalsComputedAt) return;
-        var sec = Math.round((Date.now() - new Date(_signalsComputedAt).getTime()) / 1000);
-        var txt = sec < 60 ? sec + '秒前' : Math.round(sec/60) + '分钟前';
-        els.forEach(function(el) { el.textContent = txt; });
-      }, 1000);
-    }
-
-    async function loadSignals() {
-      var data = await apiGet('/api/signals');
-      if (!data) return;
-
-      // --- 模型信息 + 新鲜度计时器 ---
-      var ve = _$('sigVersion'); if (ve) ve.textContent = data.version || '-';
-      var ue = _$('sigUpdated'); if (ue) ue.textContent = data.updated_at || '-';
-      _signalsComputedAt = data.computed_at;
-      _startFreshnessTimer();
-
-      // --- 顶部预警 banner（3.2 下行强补）---
-      var banner = _$('alertBanner');
-      if (banner) {
-        var alerts = [];
-        var pa = data.position_alerts || {};
-        if (pa.rebalance_alert) alerts.push(pa.rebalance_alert.message);
-        if (alerts.length) { banner.innerHTML = alerts.join('<br>'); banner.classList.remove('hidden'); }
-        else { banner.classList.add('hidden'); }
-      }
-
-      // --- 大盘现状 ---
-      var mkEl = _$('marketOverviewList');
-      if (mkEl) {
-        var mo = data.market_overview || [];
-        if (!mo.length) { mkEl.innerHTML = '<p class="text-sm col-span-full" style="color:var(--benchmark-gray);">暂无行情数据</p>'; }
-        else {
-          mkEl.innerHTML = mo.map(function(q) {
-            var cc = _pctColor(q.change_pct);
-            var cs = q.change_pct != null ? (q.change_pct >= 0 ? '+' : '') + q.change_pct + '%' : '--';
-            return '<div class="rounded-xl shadow-sm p-4" style="background:#fff;box-shadow:0 2px 16px rgba(74,61,124,0.06);"><div class="font-medium text-sm" style="color:var(--deep-purple);">' + (q.name||q.symbol) + '</div><div class="flex items-baseline gap-2 mt-1"><span class="text-lg font-semibold" style="color:#2d2a3e;">' + (q.price!=null?Number(q.price).toLocaleString(undefined,{minimumFractionDigits:2}):'--') + '</span><span class="text-xs" style="'+cc+'">' + cs + '</span></div></div>';
-          }).join('');
-        }
-      }
-
-      // --- 2.1 触发预警动态卡片（含临界状态 + 倒计时）---
-      var tcEl = _$('triggerCards');
-      if (tcEl && data.triggers) {
-        var tr = data.triggers;
-        var levels = ['M1','M2','M3','IAU'];
-        tcEl.innerHTML = levels.map(function(lv) {
-          var t = tr[lv]; if (!t) return '';
-          var st = t.status || 'idle';
-          if (t.near_critical && st === 'idle') st = 'near_critical';
-          var statusMap = {
-            'can_fire':        {text:'可执行',           color:'#dc2626', bold:true,  border:'#dc2626', bg:'#fef2f2'},
-            'near_critical':   {text:'临界警戒',         color:'#a16207', bold:true,  border:'#FACC15', bg:'rgba(250,204,21,0.1)'},
-            'month_exhausted': {text:'本月次数已满',      color:'#f59e0b', bold:false, border:'#f59e0b', bg:'#fffbeb'},
-            'day_exhausted':   {text:'今日次数已满',      color:'#f59e0b', bold:false, border:'#f59e0b', bg:'#fffbeb'},
-            'year_exhausted':  {text:'本年次数已满',      color:'#f59e0b', bold:false, border:'#f59e0b', bg:'#fffbeb'},
-            'idle':            {text:'未触发',           color:'var(--benchmark-gray)', bold:false, border:'rgba(74,61,124,0.12)', bg:'#fff'},
-          };
-          var si = statusMap[st] || statusMap['idle'];
-          var distStr = t.distance_pct != null ? '距触发 ' + (t.distance_pct > 0 ? '+' : '') + t.distance_pct + '%' : '';
-          var threshStr = t.threshold_price ? '临界价 $' + t.threshold_price : '';
-          var liveTag = ' <span style="color:#0d9488;font-size:10px;font-weight:600;">(Live)</span>';
-          var ktStr = (lv === 'M3' && t.yearly_used !== undefined) ? 'K=' + t.K + '，额度 ' + _usd(t.T) + (t.yearly_used ? ' (本年已用)' : '') + liveTag : 'K=' + t.K + '，额度 ' + _usd(t.T) + liveTag;
-          var extra = '';
-          if (st === 'can_fire') extra = '<div class="text-xs mt-2 font-bold" style="color:#dc2626;">请立即执行交易</div>';
-          return '<div class="rounded-xl shadow-sm p-4 relative" style="background:'+si.bg+';border:2px solid '+si.border+';box-shadow:0 2px 16px rgba(74,61,124,0.06);">'
-            + '<div class="absolute top-2 right-3 freshness-timer text-xs" style="color:var(--benchmark-gray);"></div>'
-            + '<div class="flex justify-between items-center pr-16"><span class="font-bold" style="color:var(--deep-purple);">' + lv + '</span><span style="color:'+si.color+';'+(si.bold?'font-weight:700;':'')+'">' + si.text + '</span></div>'
-            + '<div class="text-xs mt-2" style="color:#2d2a3e;">' + (t.condition||'') + '</div>'
-            + ((threshStr || distStr) ? '<div class="text-xs mt-1" style="color:var(--benchmark-gray);">' + [threshStr, distStr].filter(Boolean).join(' · ') + '</div>' : '')
-            + '<div class="text-xs mt-1 font-medium" style="color:var(--deep-purple);">' + ktStr + '</div>'
-            + extra + '</div>';
-        }).join('');
-        var con = tr._constraints || {};
-        tcEl.innerHTML += '<div class="rounded-xl shadow-sm p-4 col-span-full" style="background:#fff;box-shadow:0 2px 16px rgba(74,61,124,0.06);">'
-          + '<div class="text-xs" style="color:var(--benchmark-gray);">QQQM 本月 ' + (con.qqqm_monthly_count||0) + '/' + (con.qqqm_monthly_limit||2) + ' 次　|　IAU 本月 ' + (con.iau_monthly_count||0) + '/' + (con.iau_monthly_limit||1) + ' 次</div></div>';
-      }
-
-      // --- 分位数引擎面板（百分位横条）---
-      // 独立 try/catch：分位数/信号历史渲染若异常，不得中断下方风险预算、月投仪表盘等核心渲染
-      try { if (data.quantile_engine) renderQuantilePanel(data.quantile_engine); }
-      catch (e) { console.error('renderQuantilePanel 失败（已隔离）:', e); }
-
-      try { await loadSignalHistory(); }
-      catch (e) { console.error('loadSignalHistory 失败（已隔离）:', e); }
-
-      // --- 风险预算 R→RR→K→T（含 RR sparkline）---
-      var rbEl = _$('riskBudgetBlock');
-      if (rbEl && data.risk_budget) {
-        var rb = data.risk_budget;
-        var rrSpark = _sparkSvg(data.history_7d && data.history_7d.RR, 80, 30);
-        rbEl.innerHTML = '<div class="flex flex-wrap items-center justify-center gap-4 text-sm">'
-          + '<div class="text-center px-3"><div class="text-xs" style="color:var(--benchmark-gray);">R</div><div class="text-xl font-bold" style="color:var(--deep-purple);">' + rb.R + '</div></div>'
-          + '<div style="color:var(--benchmark-gray);">×</div>'
-          + '<div class="text-center px-3"><div class="text-xs" style="color:var(--benchmark-gray);">S(EMA)</div><div class="text-xl font-bold" style="color:var(--deep-purple);">' + rb.S_ema + '</div></div>'
-          + '<div style="color:var(--benchmark-gray);">→</div>'
-          + '<div class="text-center px-3"><div class="text-xs" style="color:var(--benchmark-gray);">RR</div><div class="text-xl font-bold" style="color:var(--champagne-gold);">' + rb.RR + rrSpark + '</div></div>'
-          + '<div style="color:var(--benchmark-gray);">→</div>'
-          + '<div class="text-center px-3"><div class="text-xs" style="color:var(--benchmark-gray);">K</div><div class="text-xl font-bold" style="color:var(--deep-purple);">' + rb.K + '</div></div>'
-          + '<div style="color:var(--benchmark-gray);">→</div>'
-          + '<div class="text-center px-3"><div class="text-xs" style="color:var(--benchmark-gray);">T(额度)</div><div class="text-xl font-bold" style="color:#0d9488;">' + _usd(rb.T) + '</div></div>'
-          + '</div>';
-      }
-
-      // --- 2.2 月投信号仪表盘（v1.3.1: 去掉 RRF，显示 S_median）---
-      var mdEl = _$('monthlyDashboard');
-      if (mdEl && data.monthly_signal) {
-        var ms = data.monthly_signal;
-        var sVal = ms.S || 0;
-        var gaugeAngle = Math.max(0, Math.min(180, sVal * 180));
-        var sentiment = sVal > 0.6 ? '偏恐惧（利于加仓）' : sVal < 0.4 ? '偏贪婪（谨慎加仓）' : '中性';
-        var sentColor = sVal > 0.6 ? '#0d9488' : sVal < 0.4 ? '#dc2626' : 'var(--benchmark-gray)';
-        var doubleNote = ms.double_up_from_reserve ? '当月无投弹，备弹池倍投 +' + _usd(ms.double_up_amount) + '（上限2000）' : '当月有投弹，不翻倍';
-        mdEl.innerHTML = '<div class="grid grid-cols-1 sm:grid-cols-3 gap-6 items-center">'
-          + '<div class="flex flex-col items-center">'
-          + '<div style="width:140px;height:70px;position:relative;overflow:hidden;">'
-          + '<div style="width:140px;height:140px;border-radius:50%;border:12px solid rgba(74,61,124,0.1);border-top-color:var(--deep-purple);border-right-color:var(--champagne-gold);position:absolute;top:0;transform:rotate('+(-90+gaugeAngle)+'deg);transition:transform 0.8s;"></div>'
-          + '</div>'
-          + '<div class="text-2xl font-bold mt-1" style="color:var(--deep-purple);">' + sVal.toFixed(3) + '</div>'
-          + '<div class="text-xs" style="color:'+sentColor+';">' + sentiment + '</div>'
-          + '<div class="text-xs mt-1" style="color:var(--benchmark-gray);">S=' + ms.S + _sparkSvg(data.history_7d && data.history_7d.S, 60, 24) + '　S_median=' + (ms.S_median || '-') + '</div>'
-          + '</div>'
-          + '<div class="text-center">'
-          + '<div class="text-xs" style="color:var(--benchmark-gray);">月投倍率 M（范围 0.25~2.0）</div>'
-          + '<div class="text-4xl font-bold" style="color:var(--deep-purple);">' + Number(ms.M).toFixed(2) + '×</div>'
-          + '<div class="text-sm mt-1" style="color:#2d2a3e;">月投金额 ' + _usd(ms.monthly_amount) + '</div>'
-          + '</div>'
-          + '<div class="text-center">'
-          + '<div class="text-xs" style="color:var(--benchmark-gray);">备弹池倍投</div>'
-          + '<div class="text-lg font-bold mt-1" style="color:' + (ms.double_up_from_reserve ? '#0d9488' : 'var(--benchmark-gray)') + ';">' + (ms.double_up_from_reserve ? '+' + _usd(ms.double_up_amount) : '不翻倍') + '</div>'
-          + '<div class="text-xs mt-1" style="color:var(--benchmark-gray);">' + doubleNote + '</div>'
-          + '<div class="text-sm font-bold mt-2" style="color:var(--deep-purple);">合计 ' + _usd(ms.total_invest) + '</div>'
-          + '</div></div>';
-      }
-
-      // --- 下次定投（渐进熔断 v1.3.1）---
-      var dingBlock = _$('nextDingtouBlock');
-      if (dingBlock && data.next_dingtou) {
-        var d = data.next_dingtou;
-        var allocLines = (d.allocation || []).map(function (a) {
-          var priceStr = a.price != null ? ' 现价 ' + _usd(a.price) : '';
-          var sharesStr = a.shares != null ? ' 约' + _m(a.shares.toFixed(1) + '股') : '';
-          return '<span style="display:inline-block;min-width:3.5em;font-weight:500;color:#2d2a3e;">' + a.symbol + '</span>'
-            + '<span style="display:inline-block;min-width:3.5em;text-align:right;">' + a.pct + '%</span>'
-            + '<span style="display:inline-block;min-width:6em;text-align:right;">金额 ' + _usd(a.amount) + '</span>'
-            + (priceStr ? '<span style="display:inline-block;min-width:6.5em;text-align:right;">' + priceStr + '</span>' : '')
-            + (sharesStr ? '<span style="display:inline-block;min-width:5em;text-align:right;">' + sharesStr + '</span>' : '');
-        }).join('<br>');
-        var fadePct = d.fade ? (d.fade * 100).toFixed(0) : 0;
-        var fuseTag = d.fuse_active ? ' <span class="text-xs px-2 py-0.5 rounded" style="background:#fef2f2;color:#dc2626;">渐进缩减 ' + fadePct + '%</span>' : '';
-        dingBlock.innerHTML = '<p class="text-sm" style="color:#2d2a3e;"><span class="font-medium">' + (d.date||'') + '</span> ' + (d.description||'') + ' 合计 ' + _usd(d.total_usd) + fuseTag + '</p>'
-          + '<div class="text-sm mt-2 font-mono" style="color:var(--benchmark-gray);line-height:1.8;">' + allocLines + '</div>';
-      }
-
-      // --- 2.3 备弹池健康度（年度注入模型）---
-      var rpEl = _$('reservePoolValue');
-      var tuEl = _$('totalToundanUsed');
-      var tiEl = _$('totalInjected');
-      var mtEl = _$('maxToundanTimes');
-      if (rpEl) rpEl.textContent = _usd(data.reserve_pool);
-      if (tuEl) tuEl.textContent = _usd(data.total_toundan_used);
-      if (tiEl) tiEl.textContent = data.total_injected ? _usd(data.total_injected) : '--';
-      if (mtEl) mtEl.textContent = data.max_toundan_times != null ? data.max_toundan_times + ' 次' : '--';
-      var rhEl = _$('reserveHealthPct');
-      var pa = data.position_alerts || {};
-      if (rhEl) {
-        var hp = pa.reserve_health_pct || 0;
-        rhEl.textContent = hp + '%';
-        rhEl.style.color = hp < 10 ? '#dc2626' : hp < 20 ? '#f59e0b' : 'var(--deep-purple)';
-      }
-      var bar = _$('reserveBar');
-      if (bar) { bar.style.width = Math.min(100, pa.reserve_health_pct || 0) + '%'; bar.style.background = (pa.reserve_health_pct || 0) < 10 ? '#dc2626' : 'var(--deep-purple)'; }
-      var warnEl = _$('reserveWarning');
-      if (warnEl) {
-        var warnParts = [];
-        if (pa.reserve_warning) warnParts.push('备弹池不足以支付下次投弹或月投翻倍');
-        var fc = pa.reserve_forecast;
-        if (fc) {
-          if (fc.forecast_date) {
-            var fcColor = fc.days_remaining != null && fc.days_remaining < 30 ? 'color:#dc2626;' : 'color:var(--benchmark-gray);';
-            warnParts.push('<span style="'+fcColor+'">按近 90 天投弹频率，备弹池预计可支撑至 ' + fc.forecast_date + '</span>');
-          } else {
-            warnParts.push('<span style="color:var(--benchmark-gray);">暂无足够历史投弹数据预测消耗速率</span>');
-          }
-        }
-        if (warnParts.length) { warnEl.innerHTML = warnParts.join('<br>'); warnEl.classList.remove('hidden'); }
-        else { warnEl.classList.add('hidden'); }
-      }
-
-      // --- 投弹预估（含股数 + 复制指令 + 临界状态）---
-      var toundanEl = _$('toundanList');
-      if (toundanEl && data.toundan_estimate) {
-        var _sm = {
-          'can_fire':{t:'可执行',c:'#dc2626',bg:'#fef2f2',bl:'#dc2626'},
-          'near_critical':{t:'临界警戒',c:'#a16207',bg:'rgba(250,204,21,0.1)',bl:'#FACC15'},
-          'month_exhausted':{t:'本月次数已满',c:'#f59e0b',bg:'#fffbeb',bl:'#f59e0b'},
-          'day_exhausted':{t:'今日次数已满',c:'#f59e0b',bg:'#fffbeb',bl:'#f59e0b'},
-          'idle':{t:'',c:'',bg:'',bl:'var(--champagne-gold)'}
-        };
-        toundanEl.innerHTML = data.toundan_estimate.map(function (t, idx) {
-          var st = t.status || 'idle';
-          if (t.near_critical && st === 'idle') st = 'near_critical';
-          var s = _sm[st] || _sm['idle'];
-          var bc = 'border-left:4px solid '+s.bl+';';
-          var badge = s.t ? '<span class="text-xs px-2 py-0.5 rounded" style="background:'+s.bg+';color:'+s.c+';">'+s.t+'</span>' : '';
-          var sharesLine = t.shares_to_buy ? '<div class="text-xs mt-1" style="color:#2d2a3e;">应买入 <b>' + _m(t.shares_to_buy + '股') + '</b> @ $' + t.latest_price + '</div>' : '';
-          var copyBtn = t.order_text ? '<button type="button" class="btn-copy-order mt-2 px-3 py-1 rounded text-xs transition" style="border:1px solid var(--deep-purple);color:var(--deep-purple);background:transparent;" data-order="'+t.order_text.replace(/"/g,'&quot;')+'"><i class="fas fa-copy mr-1"></i>复制交易指令</button>' : '';
-          var actionLine = st === 'can_fire' ? '<div class="text-xs mt-1 font-bold" style="color:#dc2626;">请立即执行交易</div>' : '';
-          return '<div class="rounded-xl shadow-sm p-4" style="background:#fff;box-shadow:0 2px 16px rgba(74,61,124,0.06);'+bc+'">'
-            + '<div class="flex justify-between"><span class="font-medium" style="color:var(--deep-purple);">' + (t.symbol||'') + ' ' + (t.level||'') + '</span>' + badge + '</div>'
-            + '<div class="text-xs mt-1" style="color:#2d2a3e;">' + (t.condition||'') + '</div>'
-            + '<div class="text-xs mt-1" style="color:var(--benchmark-gray);">K=' + t.k + '，额度 ' + _usd(t.max_usd) + ' <span style="color:#0d9488;font-size:10px;font-weight:600;">(Live)</span></div>'
-            + sharesLine + actionLine + copyBtn + '</div>';
-        }).join('');
-      }
-
-      // --- 仓位风控（v1.3.1 渐进熔断可视化）---
-      var pcEl = _$('positionControlBlock');
-      if (pcEl && pa) {
-        var qr = pa.qqqm_ratio || 0;
-        var fadePct = pa.fade ? (pa.fade * 100).toFixed(0) : 0;
-        var softPct = pa.soft_pct || 70;
-        var hardPct = pa.hard_pct || 85;
-        var fuseStr;
-        if (!pa.fuse_active) {
-          fuseStr = '<span style="color:#0d9488;">正常（≤' + softPct + '%）：定投按 60/25/15 分配</span>';
-        } else if (pa.fade >= 1) {
-          fuseStr = '<span style="color:#dc2626;">硬停（≥' + hardPct + '%）：QQQM 暂停，BRK-B + IAU 按 2.5:1.5</span>';
-        } else {
-          fuseStr = '<span style="color:#f59e0b;">渐进缩减 ' + fadePct + '%：QQQM 占比逐步降低</span>';
-        }
-        // 渐进熔断进度条
-        var barPct = Math.min(100, Math.max(0, (qr - softPct) / (hardPct - softPct) * 100));
-        var barColor = barPct > 80 ? '#dc2626' : barPct > 0 ? '#f59e0b' : '#0d9488';
-        var progressBar = '<div class="mt-2" style="background:rgba(74,61,124,0.08);border-radius:4px;height:8px;position:relative;">'
-          + '<div style="width:' + barPct + '%;background:' + barColor + ';border-radius:4px;height:100%;transition:width 0.5s;"></div>'
-          + '</div>'
-          + '<div class="flex justify-between text-xs mt-1" style="color:var(--benchmark-gray);"><span>' + softPct + '%</span><span>' + hardPct + '%</span></div>';
-        var rbAlert = pa.rebalance_alert;
-        var rbStr = rbAlert ? '<div class="mt-2 p-2 rounded text-xs" style="background:#fef2f2;color:#dc2626;">' + rbAlert.message + '（已连续 ' + rbAlert.days_below + ' 天）</div>' : '';
-        pcEl.innerHTML = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">'
-          + '<div><span style="color:var(--benchmark-gray);">QQQM 占比</span><div class="text-2xl font-bold mt-1" style="color:' + (qr>=hardPct?'#dc2626':qr>softPct?'#f59e0b':qr<35?'#f59e0b':'var(--deep-purple)') + ';">' + qr + '%</div></div>'
-          + '<div><span style="color:var(--benchmark-gray);">渐进熔断状态</span><div class="text-sm font-medium mt-1">' + fuseStr + '</div>' + progressBar + '</div>'
-          + '</div>' + rbStr;
-      }
-
-      // --- Put 保险状态卡片 ---
-      var insEl = _$('insuranceBlock');
-      if (insEl && data.insurance) {
-        var ins = data.insurance;
-        var posInfo = ins.has_position ? '<span style="color:#0d9488;">持仓中</span>' : '<span style="color:var(--benchmark-gray);">无持仓</span>';
-        var budgetBar = '<div style="background:rgba(74,61,124,0.08);border-radius:4px;height:6px;margin-top:4px;"><div style="width:' + Math.min(100,ins.budget_utilization) + '%;background:' + (ins.budget_utilization>80?'#dc2626':'var(--deep-purple)') + ';border-radius:4px;height:100%;"></div></div>';
-        var actionStr = '';
-        if (ins.action === 'open') actionStr = '<div class="mt-2 p-2 rounded text-xs" style="background:#ecfdf5;color:#0d9488;">' + ins.action_detail.reason + '</div>';
-        else if (ins.action === 'roll') actionStr = '<div class="mt-2 p-2 rounded text-xs" style="background:#fffbeb;color:#a16207;">' + ins.action_detail.reason + '</div>';
-        else if (ins.action && ins.action.startsWith('close')) actionStr = '<div class="mt-2 p-2 rounded text-xs" style="background:#fef2f2;color:#dc2626;">' + ins.action_detail.reason + '</div>';
-        var openVix = ins.open_vix != null ? ins.open_vix : 12;
-        var curVix = ins.current_vix != null ? ins.current_vix : null;
-        var vixBelowTarget = curVix != null && curVix < openVix;
-        var vixColor = curVix == null ? 'var(--benchmark-gray)' : (vixBelowTarget ? '#0d9488' : '#dc2626');
-        var vixDisplay = curVix != null
-          ? '<span style="color:' + vixColor + ';font-weight:600;">' + curVix + '</span><span style="color:var(--benchmark-gray);font-size:11px;"> / 触发线 ' + openVix + '</span>'
-          : '<span style="color:var(--benchmark-gray);">--</span>';
-        insEl.innerHTML = '<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">'
-          + '<div><span style="color:var(--benchmark-gray);">Put 保险</span><div class="font-medium mt-1">' + posInfo + '</div></div>'
-          + '<div><span style="color:var(--benchmark-gray);">目标触发 VIX<span class="info-tip review-card-tip" style="margin-left:3px;"><i class="fas fa-circle-question" style="font-size:11px;"></i><span class="info-tip-text">开仓触发条件：当前 VIX 低于此阈值且年度预算未超支时，模型建议买入 Put 保护。默认 12，可在「参数调整建议」中修改（范围 8~20）。绿色表示当前 VIX 已达触发条件。</span></span></span><div class="font-medium mt-1">' + vixDisplay + '</div></div>'
-          + '<div><span style="color:var(--benchmark-gray);">年度预算</span><div class="font-medium mt-1">' + _usd(ins.annual_budget) + '</div>' + budgetBar + '<div class="text-xs" style="color:var(--benchmark-gray);">已用 ' + ins.budget_utilization + '%</div></div>'
-          + '<div><span style="color:var(--benchmark-gray);">已支出</span><div class="font-medium mt-1">' + _usd(ins.annual_spent) + '</div></div>'
-          + '</div>' + actionStr;
-      }
-
-      // --- 一句话决策合成 ---
-      var dsEl = _$('decisionSummary');
-      if (dsEl) {
-        var parts = [];
-        var ms = data.monthly_signal || {};
-        var sVal = ms.S;
-        if (sVal != null) {
-          var mood = sVal > 0.6 ? '偏恐惧' : sVal < 0.4 ? '偏贪婪' : '中性';
-          var moodColor = sVal > 0.6 ? '#5eead4' : sVal < 0.4 ? '#fca5a5' : 'rgba(255,255,255,0.7)';
-          parts.push('<span style="color:'+moodColor+';">市场'+mood+'(S='+Number(sVal).toFixed(2)+')</span>');
-        }
-        var fires = (data.toundan_estimate || []).filter(function(t){ return t.status === 'can_fire'; });
-        var nears = (data.toundan_estimate || []).filter(function(t){ return t.near_critical || t.status === 'near_critical'; });
-        if (fires.length) parts.push('<span style="color:#fca5a5;font-weight:700;">'+fires.length+'个投弹可执行</span>');
-        else if (nears.length) parts.push('<span style="color:#fbbf24;">'+nears.length+'个投弹临界</span>');
-        else parts.push('无投弹触发');
-        if (ms.M != null) parts.push('月投 '+Number(ms.M).toFixed(1)+'x '+_usd(ms.monthly_amount));
-        var pa2 = data.position_alerts || {};
-        if (pa2.fuse_active) {
-          var fp = pa2.fade ? (pa2.fade*100).toFixed(0) : 0;
-          parts.push('<span style="color:#fbbf24;">渐进熔断 '+fp+'%</span>');
-        } else {
-          parts.push('<span style="color:#5eead4;">仓位正常</span>');
-        }
-        dsEl.innerHTML = '<span class="ds-label">综合研判</span>' + parts.join('<span class="ds-sep">·</span>');
-      }
-    }
+    _$('gm-result').innerHTML=res.ok&&res.data?.simulation&&res.data.snapshot_id===a?.snapshot_id?
+      '<h3>模拟结果 · 不入账，不可执行</h3>'+gmOrders(res.data):'模拟失败，请刷新并核对行情';
+  };
+}
 
 // --- tab: review ---
-// ========== 压力测试 & 蒙特卡洛 ==========
-    var chartMonteCarlo = null;
-
-    // 懒加载状态：首次进入该标签才触发对应的耗时 API，避免每次页面加载都触发冷启动
+// GMAS review and read-only archive. Never render a previous period's late response.
     var __lazyLoaded = { signals: false, review: false };
-    async function loadStressTest() {
-      var loadEl = document.getElementById('stressLoading');
-      var resultEl = document.getElementById('stressResultBlock');
-      var btnEl = document.getElementById('btnRunStress');
-      var isRefresh = resultEl && !resultEl.classList.contains('hidden');
-      if (!isRefresh) {
-        if (loadEl) loadEl.textContent = '正在运行压力测试，请稍候…';
-        if (btnEl) btnEl.disabled = true;
-      }
-      var data = await apiGet('/api/stress-test');
-      if (btnEl) btnEl.disabled = false;
-      if (!data) { if (loadEl) loadEl.textContent = '请求失败，请检查后端。'; return; }
-      if (loadEl) loadEl.textContent = '';
-      if (resultEl) resultEl.classList.remove('hidden');
-
-      var s = data.stress;
-      if (s) {
-        var scEl = document.getElementById('stressScenario');
-        if (scEl) scEl.textContent = s.scenario || '';
-        var sbEl = document.getElementById('stressBefore');
-        if (sbEl) sbEl.textContent = _usd(s.portfolio_value_before);
-        var saEl = document.getElementById('stressAfter');
-        if (saEl) saEl.textContent = _usd(s.portfolio_value_after);
-        var sdEl = document.getElementById('stressDrawdown');
-        if (sdEl) sdEl.textContent = '−' + (s.portfolio_drawdown_pct || 0) + '%';
-        var cdEl = document.getElementById('stressCashDeploy');
-        if (cdEl) cdEl.textContent = _usd(s.total_cash_deployed);
-
-        var dtBody = document.getElementById('stressDetailBody');
-        if (dtBody && s.detail) {
-          dtBody.innerHTML = s.detail.map(function(d) {
-            var shockColor = d.shock_pct < 0 ? 'color:var(--down-red);' : d.shock_pct > 0 ? 'color:#0d9488;' : '';
-            return '<tr><td class="p-2">' + d.symbol + '</td><td class="p-2 text-right" style="' + shockColor + '">' + (d.shock_pct >= 0 ? '+' : '') + d.shock_pct + '%</td><td class="p-2 text-right">' + _usd(d.value_before) + '</td><td class="p-2 text-right">' + _usd(d.value_after) + '</td></tr>';
-          }).join('');
-        }
-
-        var tsEl = document.getElementById('stressToundanSim');
-        if (tsEl && s.toundan_simulation) {
-          tsEl.innerHTML = s.toundan_simulation.map(function(t) {
-            return '<div class="rounded-xl p-3 text-sm" style="background:var(--light-purple-bg);"><span class="font-medium" style="color:var(--deep-purple);">' + t.level + '</span> K=' + t.k + '<div class="font-bold mt-1">' + _usd(t.deployed_usd) + '</div></div>';
-          }).join('');
-        }
-
-        var survEl = document.getElementById('stressSurvival');
-        if (survEl && s.remaining_reserve != null) {
-          var rem = s.remaining_reserve;
-          if (rem > 0) {
-            survEl.style.background = 'rgba(13,148,136,0.08)';
-            survEl.style.color = '#0d9488';
-            survEl.innerHTML = '资金链安全：压力后备弹池仍余 ' + _usd(rem) + '（现金占用 ' + _usd(s.total_cash_deployed) + '）';
-        } else {
-            survEl.style.background = 'rgba(220,38,38,0.08)';
-            survEl.style.color = '#dc2626';
-            survEl.innerHTML = '风险：资金链断裂，备弹池缺口 ' + _usd(Math.abs(rem)) + '。需调低 K 值或增加备弹池额度。';
-          }
-        }
-      }
-
-      // 蒙特卡洛
-      var mc = data.monte_carlo;
-      if (mc) {
-        var nsEl = document.getElementById('mcNSims'); if (nsEl) nsEl.textContent = mc.n_simulations;
-        var nhEl = document.getElementById('mcNHistory'); if (nhEl) nhEl.textContent = mc.n_history_days + '天';
-        var clEl = document.getElementById('mcCILow'); if (clEl) clEl.textContent = mc.ci_95_low + '%';
-        var chEl = document.getElementById('mcCIHigh'); if (chEl) chEl.textContent = mc.ci_95_high + '%';
-
-        // 分位数
-        var pcEl = document.getElementById('mcPercentiles');
-        if (pcEl && mc.percentiles) {
-          pcEl.innerHTML = Object.keys(mc.percentiles).map(function(k) {
-            var v = mc.percentiles[k];
-            var col = v < 0 ? 'color:var(--down-red);' : 'color:#0d9488;';
-            return '<div class="rounded-lg p-2" style="background:var(--light-purple-bg);"><span class="text-xs" style="color:var(--benchmark-gray);">P' + k + '</span><div class="font-bold" style="' + col + '">' + v + '%</div></div>';
-          }).join('');
-        }
-
-        // 直方图
-        var mcPh = document.getElementById('chartMonteCarloPlaceholder');
-        if (mcPh) mcPh.style.display = 'none';
-        var mcCtx = document.getElementById('chartMonteCarlo');
-        if (mcCtx && mc.histogram && typeof Chart !== 'undefined') {
-          if (chartMonteCarlo) chartMonteCarlo.destroy();
-          var bgColors = mc.histogram.labels.map(function(v) { return v < 0 ? 'rgba(214,69,69,0.5)' : 'rgba(13,148,136,0.5)'; });
-          chartMonteCarlo = new Chart(mcCtx, {
-            type: 'bar',
-            data: { labels: mc.histogram.labels.map(function(v){return v+'%';}), datasets: [{ label: '频次', data: mc.histogram.counts, backgroundColor: bgColors, borderWidth: 0 }] },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: { legend: { display: false }, tooltip: { callbacks: { title: function(items) { return '收益: ' + items[0].label; }, label: function(c) { return c.parsed.y + ' 次'; } } } },
-              scales: { x: { grid: { display: false }, ticks: { color: '#8A9199', maxTicksLimit: 10, font: { size: 10 } } }, y: { grid: { color: 'rgba(138,145,153,0.15)' }, ticks: { color: '#8A9199' } } }
-            }
-          });
-        }
-      }
+    let gmReviewMode = 'live', gmRequest = 0, gmFamilyChart;
+    const gmLive = document.getElementById('reviewLivePanel');
+    gmLive.firstElementChild.style.flexWrap='wrap';
+    while (gmLive.childElementCount > 1) gmLive.lastElementChild.remove();
+    gmLive.insertAdjacentHTML('beforeend','<div id="gmReview"></div>');
+    gmLive.insertAdjacentHTML('afterend','<div class="hidden" id="gmFamily"></div>');
+    const gmStress = document.getElementById('reviewStressPanel');
+    gmStress.replaceChildren();
+    const grEscape = value => String(value ?? '—').replace(/[&<>"']/g,
+      c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const grPct = n => Number.isFinite(n) ? n.toFixed(2)+'%' : '—';
+    const grCard = (title,content) => '<div class="rounded-xl bg-white p-4 mb-4 text-sm shadow-sm">'+
+      '<h3 class="font-semibold mb-3" style="color:var(--deep-purple)">'+grEscape(title)+'</h3>'+content+'</div>';
+    const grTiles = rows => '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">'+rows.map(([k,v])=>
+      '<div class="rounded-xl bg-white p-3 shadow-sm"><div class="text-xs text-slate-500">'+grEscape(k)+
+      '</div><div class="mt-1 font-semibold" style="color:var(--deep-purple);overflow-wrap:anywhere">'+grEscape(v)+'</div></div>').join('')+'</div>';
+    function grTable(head,rows) {
+      if (!rows.length) return '<p class="text-slate-500">暂无记录</p>';
+      return '<div style="overflow:auto;max-height:340px"><table class="w-full text-sm whitespace-nowrap">'+
+        '<thead style="position:sticky;top:0;background:#f4f2fa"><tr>'+head.map(k=>'<th class="p-2 text-left">'+grEscape(k)+'</th>').join('')+
+        '</tr></thead><tbody>'+rows.map(row=>'<tr class="border-b">'+row.map(v=>'<td class="p-2">'+grEscape(v)+'</td>').join('')+
+        '</tr>').join('')+'</tbody></table></div>';
     }
-    window.__loadStressTest = loadStressTest;
+    function accountReviewTiles(r, live) {
+      const valid = (!r?.status || r.status === 'ready') && !r?.reason
+        && Number.isFinite(r?.real_twr) && r.real_twr >= -100
+        && (r.real_mwrr == null || Number.isFinite(r.real_mwrr));
+      if (!valid) return [['账户收益','数据待核实']];
+      const rows = [['账户 TWR',grPct(r.real_twr)],['账户 MWRR',grPct(r.real_mwrr)]];
+      if (live) rows.push(['跟踪差',Number.isFinite(r.tracking_gap) ? r.tracking_gap.toFixed(2) : '—']);
+      if (!window.__isCloudMode && [r.nav,r.net_flow,r.pnl].every(Number.isFinite)) {
+        rows.push(['期末净值',_usd(r.nav)],['区间净入金',_usd(r.net_flow)],['区间盈亏',_usd(r.pnl)]);
+      }
+      return rows;
+    }
 
-    // ========== 策略复盘 ==========
-    async function loadStrategyReview(period) {
-      var data = await apiGet('/api/strategy-review?period=' + (period || 'all'));
-      if (!data) return;
-      // 指标卡片（含合规分 + 小字定义）
-      var cards = document.getElementById('reviewCards');
-      if (cards) {
-        var ds = data.discipline_score, cs = data.compliance_score, er = data.excess_return;
-        var be = data.bomb_efficiency, sr = data.safety_ratio;
-        var items = [
-          {label:'纪律分', val: ds + '%', color: ds >= 90 ? '#0d9488' : '#f59e0b',
-           sub: ds >= 90 ? '执行优秀' : ds >= 70 ? '执行良好' : '执行偏低',
-           eval: '信号触发后实际执行次数与应执行次数之比，反映策略执行完整度。' + (ds >= 90 ? '当前 ' + ds + '%，执行纪律优秀，信号落地完整' : ds >= 70 ? '当前 ' + ds + '%，执行纪律良好，偶有漏单' : '当前 ' + ds + '%，执行纪律偏低，漏单较多')},
-          {label:'合规分', val: cs + '%', color: cs >= 80 ? '#0d9488' : '#f59e0b',
-           sub: cs >= 80 ? '配置受控' : cs >= 60 ? '偏离偏大' : '配置超标',
-           eval: '各资产实际仓位偏离目标配置比例的综合评分，反映配置纪律。' + (cs >= 80 ? '当前 ' + cs + '%，仓位偏离受控，配置在目标轨道内' : cs >= 60 ? '当前 ' + cs + '%，仓位偏离偏大，建议关注再平衡' : '当前 ' + cs + '%，配置偏离超标，需优先纠偏')},
-          {label:'超额收益', val: (er >= 0 ? '+' : '') + er + '%', color: er >= 0 ? '#0d9488' : '#dc2626',
-           sub: er > 2 ? '显著跑赢基准' : er > 0 ? '小幅跑赢基准' : er === 0 ? '与基准持平' : '跑输基准',
-           eval: '实际收益率（MWRR）减去同期「' + (data.benchmark || '60% QQQ + 25% BRK.B + 15% IAU（季度再平衡）') + '」等额定投基准的差值，衡量主动操作带来的额外收益。' + (er > 2 ? '超额 +' + er + '%，策略显著跑赢定投基准' : er > 0 ? '超额 +' + er + '%，策略小幅跑赢定投基准' : er === 0 ? '与定投基准持平，策略效果中性' : '落后 ' + Math.abs(er) + '%，策略跑输定投基准')},
-          {label:'投弹效率', val: be != null ? be + '%' : '--', color: be != null && be < 5 ? '#0d9488' : '#f59e0b',
-           sub: be == null ? '暂无数据' : be < 3 ? '买点精准' : be < 5 ? '买点良好' : be < 10 ? '买点一般' : '买点偏高',
-           eval: '实际买入价偏离同期区间最低价的百分比，越低代表买点越精准。' + (be == null ? '暂无数据' : be < 3 ? '偏离 ' + be + '%，买点精准，接近区间最低价' : be < 5 ? '偏离 ' + be + '%，买点良好，效率较高' : be < 10 ? '偏离 ' + be + '%，买点一般，在合理区间内' : '偏离 ' + be + '%，买点偏高，注意控制入场时机')},
-          {label:'安全系数', val: sr != null ? sr + '×' : '--', color: sr != null && sr > 2 ? '#0d9488' : '#dc2626',
-           sub: sr == null ? '暂无数据' : sr > 3 ? '备弹非常充裕' : sr > 2 ? '安全边际良好' : sr > 1 ? '备弹有限' : '备弹严重不足',
-           eval: '当前备弹池余额除以极端下行压力回撤所需资金之比，反映应对市场极端行情的储备能力。' + (sr == null ? '暂无数据' : sr > 3 ? '当前 ' + sr + '×，备弹非常充裕，应对极端行情有余' : sr > 2 ? '当前 ' + sr + '×，备弹充足，安全边际良好' : sr > 1 ? '当前 ' + sr + '×，备弹有限，需关注补充节奏' : '当前 ' + sr + '×，备弹严重不足，建议尽快补充')},
-        ];
-        cards.innerHTML = items.map(function(it) {
-          return '<div class="rounded-xl p-4" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);position:relative;">'
-            + '<span class="info-tip review-card-tip" style="position:absolute;top:10px;right:10px;margin-left:0;">'
-            + '<i class="fas fa-circle-info" style="font-size:13px;color:rgba(138,145,153,0.5);"></i>'
-            + '<span class="info-tip-text">' + it.eval + '</span>'
-            + '</span>'
-            + '<div class="text-xs font-medium" style="color:var(--benchmark-gray);padding-right:18px;">' + it.label + '</div>'
-            + '<div class="text-2xl font-bold mt-1" style="color:' + it.color + ';">' + it.val + '</div>'
-            + '<div class="text-xs mt-1" style="color:var(--benchmark-gray);">' + it.sub + '</div>'
-            + '</div>';
-        }).join('');
-      }
-      // AI 结论
-      var ce = document.getElementById('reviewConclusion');
-      if (ce) ce.textContent = data.conclusion || '暂无数据';
-      // 参数建议（根据后端 suggestions 动态生成）
-      var sd = document.getElementById('settingsDisplay');
-      var sw = document.getElementById('settingsWarning');
-      var sa = document.getElementById('settingsActions');
-      var st = data.settings || {};
-      _get_settings_cache = st;
-      if (sd) {
-        var whPct = ((st.dividend_withholding_rate != null ? st.dividend_withholding_rate : 0.30) * 100).toFixed(1);
-        var offBD = (st.dividend_reinvest_offset_bd != null ? st.dividend_reinvest_offset_bd : 5);
-        sd.innerHTML = '<div class="rounded-lg p-3" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">K 封顶值</div><div class="text-lg font-bold mt-1" style="color:var(--deep-purple);">' + st.K_MAX_CAP + '</div><div class="text-xs" style="color:rgba(138,145,153,0.7);font-style:italic;">投弹比例 K 的最大值（v1.3.1 默认 0.12）</div></div>'
-          + '<div class="rounded-lg p-3" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">月投基数</div><div class="text-lg font-bold mt-1" style="color:var(--deep-purple);">' + _usd(st.MONTHLY_BASE_OVERRIDE) + '</div><div class="text-xs" style="color:rgba(138,145,153,0.7);font-style:italic;">每月定投基础金额，乘以倍率 M 后为实际月投</div></div>'
-          + '<div class="rounded-lg p-3" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">备弹池消耗率</div><div class="text-lg font-bold mt-1" style="color:' + (data.burn_rate > 70 ? '#dc2626' : data.burn_rate > 50 ? '#f59e0b' : 'var(--deep-purple)') + ';">' + data.burn_rate + '%</div><div class="text-xs" style="color:rgba(138,145,153,0.7);font-style:italic;">期间投弹总额 / 累计注入额，>70% 为过快</div></div>'
-          + '<div class="rounded-lg p-3" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">渐进熔断</div><div class="text-sm font-bold mt-1" style="color:var(--deep-purple);">' + (st.qqqm_soft_pct||70) + '% ~ ' + (st.qqqm_hard_pct||85) + '%</div><div class="text-xs" style="color:rgba(138,145,153,0.7);font-style:italic;">QQQM 占比超 soft 线后渐进缩减，hard 线完全停投</div></div>'
-          + '<div class="rounded-lg p-3" style="background:var(--light-purple-bg);"><div class="text-xs" style="color:var(--benchmark-gray);">分红再投资口径</div><div class="text-sm font-bold mt-1" style="color:var(--deep-purple);">预扣税 ' + whPct + '% · 付息偏移 +' + offBD + ' 工作日</div><div class="text-xs" style="color:rgba(138,145,153,0.7);font-style:italic;">同步分红时：股数 = (每股分红 × 持仓 × (1-税率)) / 付息日开盘价</div></div>';
-      }
-      // 动态建议
-      var sugs = data.suggestions || [];
-      if (sw) {
-        if (sugs.length > 0) {
-          sw.innerHTML = sugs.map(function(s) {
-            var icon = s.priority === 'high' ? '<i class="fas fa-exclamation-triangle mr-1"></i>' : '<i class="fas fa-info-circle mr-1"></i>';
-            return '<div class="mb-1">' + icon + s.text + '</div>';
-          }).join('');
-          sw.classList.remove('hidden');
-        } else { sw.classList.add('hidden'); }
-      }
-      if (sa) {
-        if (window.__isCloudMode) { sa.innerHTML = ''; }
-        else {
-          sa.innerHTML = '<button type="button" class="btn-adjust-k px-4 py-2 rounded text-sm transition" style="background:var(--champagne-gold);color:#2d2a3e;">下调 K 封顶（' + st.K_MAX_CAP + ' → ' + (st.K_MAX_CAP / 2).toFixed(2) + '）</button>'
-            + '<button type="button" class="btn-adjust-m px-4 py-2 rounded text-sm transition" style="background:var(--deep-purple);color:#fff;">提高月投 20%（' + _m('$' + st.MONTHLY_BASE_OVERRIDE + ' → $' + Math.round(st.MONTHLY_BASE_OVERRIDE * 1.2)) + '）</button>'
-            + '<button type="button" class="btn-adjust-div px-4 py-2 rounded text-sm transition" style="background:#0d9488;color:#fff;" title="修改分红同步用的预扣税率与付息日偏移">编辑分红再投资口径</button>';
+    async function refreshLedgerViews() {
+      _analysisOpenSymbol = null;
+      _analysisTradeData = null;
+      document.getElementById('assetAnalysisPanel')?.classList.add('hidden');
+      const period = document.querySelector('.review-period-active')?.dataset.rp || 'all';
+      await Promise.all([
+        loadFundRecords(), loadTrades(), loadTradeSummary(), loadReturnsOverview(),
+        loadAllocation(), loadSignals(),
+        gmReviewMode === 'stress' ? loadStressTest() : loadStrategyReview(period)
+      ]);
+    }
+
+    async function loadStrategyReview(period='all') {
+      if (!['live','archive'].includes(gmReviewMode)) return;
+      const n=++gmRequest, panel=document.getElementById('gmReview');
+      panel.textContent='读取复盘数据…';
+      try {
+        if (gmReviewMode==='archive') {
+          const [meta,hist,res,rev]=await Promise.all(['meta','signal-history','reserve','review?period='+period]
+            .map(key=>apiGet('/api/archive/v131/'+key)));
+          if (n!==gmRequest) return;
+          panel.innerHTML=grCard('v1.3.1 只读归档 · 截至 '+(meta?.cutoff||'未知'),
+            (meta?.source==='frozen'?'冻结副本':'依据截止日前记录推导')+(meta?.complete?'':' · 归档不完整，缺项不补写')+
+            '<p class="mt-2">周期仅影响收益。备弹池和投弹次数为截止日累计，信号按日期倒序。</p>')+
+            grTiles([...accountReviewTiles(rev, false),
+              ['投弹笔数',res?.count],['备弹池已用',grPct(res?.pct)],['备弹池余额',_usd(res?.reserve_pool)]])+
+            grCard('信号时间线',grTable(['日期','来源','S','倍率 M','风险 RR','VIX','投弹信号'],
+              (hist?.entries||[]).slice().reverse().map(r=>[r.date,({recorded:'原始',reconstructed:'补算',derived:'推导'})[r.source]||'来源未知',
+                r.S,r.signal_M??r.M,r.RR,r.vix,grPct(r.bomb_signal_pct)])))+
+            grCard('v1.3.1 静态回测','旧版曲线按汇总收益缩放，非账户日度 TWR。');
+          return;
         }
+        const r=await apiGet('/api/gmas/review?period='+period);
+        if (n!==gmRequest) return;
+        if (!r || r.status!=='ready') {
+          panel.textContent=r?.not_started===true ? 'GMAS 实盘尚未开始 · 预计启用日期 '+r.start : '数据待核实 · 暂无有效的 GMAS 实盘复盘数据。';
+          return;
+        }
+        const names={cash_fill:'增量补缺',initial_transition:'首次切换',gear_change:'换挡',exit:'退出',hold:'死区内',drift:'越界'};
+        const states={completed:'完成',partial:'部分',deferred:'顺延',exception:'异常',skipped:'跳过'};
+        panel.innerHTML=grCard('GMAS 实盘 · '+r.start+' 至 '+r.end,
+          (r.waiting_confirmation?'等待正式定档 · ':'')+'跟踪差为账户 TWR 减理论组合回报（百分点）。理论组合用执行日收盘价、碎股与单边 5bp 模拟，缺行情不比较。')+
+          grTiles([...accountReviewTiles(r, true),
+            ['执行纪律',r.discipline_score==null?'未知':grPct(r.discipline_score)],['换挡次数',r.switches],
+            ['执行批次',r.batches],['死区免交易率',grPct(r.hold_pct)],['平均漂移',grPct(r.avg_drift==null?null:100*r.avg_drift)],
+            ...['定投','投弹','再平衡'].map(k=>[k+'笔数',r.counts?.[k]]),['未关联交易',r.unlinked],['费用',_usd(r.fees)]])+
+          grCard('执行依据','有效决策中命中死区的比例为免交易率。已完成或按死区跳过的次数占应核对次数的比例为执行纪律。缺少执行证据时为未知。未关联交易需逐笔核对是否计划外。')+
+          (window.__isCloudMode?'':grCard('正式档位与执行',grTable(['执行日','档位','决策','漂移','执行','关联记录'],
+            (r.snapshots||[]).map(s=>[s.date,(s.previous||'—')+' → '+s.gear,names[s.reason]||'未知',
+              grPct(s.drift==null?null:s.drift*100),states[s.status]||'未知',Object.keys(s.refs).map(i=>'#'+i).join(' ')||'—'])))+
+            grCard('成交归因',grTable(['记录','日期','标的','方向','类型','佣金','执行批次'],(r.records||[]).map(t=>
+              ['#'+t.index,t.date,t.symbol,t.action,t.type,_usd(t.commission),t.batch_id||'未关联']))));
+      } catch(e) { if(n===gmRequest) panel.textContent='无法加载复盘。'; }
+    }
+
+    async function loadStressTest() {
+      const n=++gmRequest;
+      gmStress.textContent='加载联合路径…';
+      const d=await apiGet('/api/gmas/stress-test');
+      if (n!==gmRequest) return;
+      if (d?.status!=='ready') {
+        gmStress.textContent='数据待核实 · 暂无可用压测。请检查现金、持仓和五资产收盘行情。';
+        return;
       }
+      const keys=['current','G1','G2','G3','G4'],labels=['当前持仓','G1','G2','G3','G4'];
+      gmStress.innerHTML=grCard('固定持仓情景 · '+d.as_of,
+        '计入现金，期间不动态调仓。情景中 QLD 按每日纳指变动的两倍逐日复合。蒙特卡洛使用五资产实际复权日收益，按同步 5 日区块抽样。'+
+        '<p class="mt-2">期限 30 个交易日 · 2,000 条路径 · 种子 20270104。尾损为最低 5% 路径的平均收益。</p>')+
+        grCard('情景收益',grTable(['情景',...labels],Object.entries(d.scenarios).map(([k,v])=>[k,...keys.map(p=>grPct(v[p]))])))+
+        grCard('联合路径分布',grTable(['组合','P05','中位数','P95','亏损概率','回撤 P05','尾损'],keys.map((p,i)=>
+          [labels[i],...['p05','p50','p95','loss','dd05','tail'].map(k=>grPct(d.percentiles[p][k]))])));
+    }
+    window.__loadStressTest=loadStressTest;
+
+    async function gmFamily() {
+      const panel=document.getElementById('gmFamily');
+      const n=++gmRequest;
+      panel.textContent='加载家庭版回测…';
+      try {
+        const [summary,nav,signals,weights,trades]=await Promise.all(['summary','nav','signals','weights','trades'].map(async k=>{
+          const res=await fetch(backtestBasePath().replace('v1.3.1-','gmas-20y-')+k+'.json');
+          if(!res.ok) throw Error();
+          return res.json();
+        }));
+        if (n!==gmRequest) return;
+        const d=summary.data;
+        const render=recurring=>{
+          const key=recurring?'recurring':'data',data=summary[key]||d.recurring, metrics=data.metrics,rows=nav[key];
+          const fmt=a=>a.map(x=>x.join(' · ')).join('，');
+          const weightsByDate=new Map(weights[key].map(w=>[w.date,w]));
+          panel.innerHTML=grCard('家庭稳健版 · '+summary.start+' 至 '+summary.end,
+            '<label>现金流 <select id="gmFlow" class="rounded border p-2"><option>一次性投入</option><option>持续入金</option></select></label>'+
+            '<p class="mt-2">模拟初始资金 '+grEscape(d.initial)+' 美元，每月追加 '+grEscape(data.monthly)+' 美元，整股交易，单边 '+(d.one_way_fee*10000)+'bp。首次有效月末后的下个开盘建仓，缺信号维持原仓。</p>')+
+            grTiles([['年化收益',grPct(metrics.cagr*100)],['最大回撤',grPct(metrics.max_drawdown*100)],
+              ['年化波动',grPct(metrics.volatility*100)],['调仓次数',trades[key].length]])+
+            grCard('归一化净值 · TWR','<div style="height:300px"><canvas id="gmFamilyChart"></canvas></div>')+
+            grCard('代理区间','QQQM · '+grEscape(fmt(d.audit.qqqm))+'<br>BOXX · '+grEscape(fmt(d.audit.boxx))+
+              '<br>信用因子早期使用 LQD/IEF。HYG 20 / 63 / 99 日窗口启用日 '+grEscape([d.audit.hyg_20,d.audit.hyg_63,d.audit.hyg_99].join(' / ')))+
+            grCard('月末实际权重',grTable(['月末','信号',...d.assets,'现金'],signals[key].slice().reverse().map(s=>{
+              const w=weightsByDate.get(s.date);return [s.date,s.gear||'缺值',...[...w.actual,w.cash].map(x=>grPct(100*x))];
+            })))+grCard('模拟调仓 · 以初始本金为单位',grTable(['日期','信号日','原因','卖出','买入','成本'],
+              trades[key].slice().reverse().map(t=>[t.date,t.signal,t.reason,...[t.sell,t.buy,t.fee].map(x=>x.toFixed(5))])));
+          const select=document.getElementById('gmFlow');
+          select.selectedIndex=Number(recurring);
+          select.onchange=()=>render(select.selectedIndex===1);
+          if(gmFamilyChart) gmFamilyChart.destroy();
+          if(typeof Chart==='undefined') {document.getElementById('gmFamilyChart').parentNode.textContent='图表组件暂不可用';return;}
+          gmFamilyChart=new Chart(document.getElementById('gmFamilyChart'),{type:'line',data:{labels:rows.map(r=>r.date),
+            datasets:['nav','QQQ','QLD'].filter(k=>rows.every(r=>Number.isFinite(r[k]))).map((k,i)=>({
+              label:k==='nav'?'家庭稳健版':k,borderColor:['#4A3D7C','#108b85','#cb8523'][i],borderWidth:1.5,pointRadius:0,data:rows.map(r=>r[k])}))},
+            options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'index'},scales:{x:{ticks:{maxTicksLimit:6}}}}});
+        };
+        render(false);
+      } catch(e) { if(n===gmRequest) panel.textContent='家庭版回测数据不可用。'; }
     }
 
     // ========== 历史回测（静态 JSON：data/backtest/v1.3.1-*.json）==========
@@ -2419,64 +2214,6 @@
         }
       } catch (e) {}
     }
-    let gmRequest = 0, gmFamilyChart;
-    const grEscape = value => String(value ?? '—').replace(/[&<>"']/g,
-      c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const grPct = n => Number.isFinite(n) ? n.toFixed(2)+'%' : '—';
-    const grCard = (title,content) => '<div class="rounded-xl bg-white p-4 mb-4 text-sm shadow-sm">'+
-      '<h3 class="font-semibold mb-3" style="color:var(--deep-purple)">'+grEscape(title)+'</h3>'+content+'</div>';
-    const grTiles = rows => '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">'+rows.map(([k,v])=>
-      '<div class="rounded-xl bg-white p-3 shadow-sm"><div class="text-xs text-slate-500">'+grEscape(k)+
-      '</div><div class="mt-1 font-semibold" style="color:var(--deep-purple);overflow-wrap:anywhere">'+grEscape(v)+'</div></div>').join('')+'</div>';
-    function grTable(head,rows) {
-      if (!rows.length) return '<p class="text-slate-500">暂无记录</p>';
-      return '<div style="overflow:auto;max-height:340px"><table class="w-full text-sm whitespace-nowrap">'+
-        '<thead style="position:sticky;top:0;background:#f4f2fa"><tr>'+head.map(k=>'<th class="p-2 text-left">'+grEscape(k)+'</th>').join('')+
-        '</tr></thead><tbody>'+rows.map(row=>'<tr class="border-b">'+row.map(v=>'<td class="p-2">'+grEscape(v)+'</td>').join('')+
-        '</tr>').join('')+'</tbody></table></div>';
-    }
-    async function gmFamily() {
-      const panel=document.getElementById('gmFamily');
-      const n=++gmRequest;
-      panel.textContent='加载家庭版回测…';
-      try {
-        const [summary,nav,signals,weights,trades]=await Promise.all(['summary','nav','signals','weights','trades'].map(async k=>{
-          const res=await fetch(backtestBasePath().replace('v1.3.1-','gmas-20y-')+k+'.json');
-          if(!res.ok) throw Error();
-          return res.json();
-        }));
-        if (n!==gmRequest) return;
-        const d=summary.data;
-        const render=recurring=>{
-          const key=recurring?'recurring':'data',data=summary[key]||d.recurring, metrics=data.metrics,rows=nav[key];
-          const fmt=a=>a.map(x=>x.join(' · ')).join('，');
-          const weightsByDate=new Map(weights[key].map(w=>[w.date,w]));
-          panel.innerHTML=grCard('家庭稳健版 · '+summary.start+' 至 '+summary.end,
-            '<label>现金流 <select id="gmFlow" class="rounded border p-2"><option>一次性投入</option><option>持续入金</option></select></label>'+
-            '<p class="mt-2">模拟初始资金 '+grEscape(d.initial)+' 美元，每月追加 '+grEscape(data.monthly)+' 美元，整股交易，单边 '+grEscape(d.one_way_fee*10000)+'bp。首次有效月末后的下个开盘建仓，缺信号维持原仓。</p>')+
-            grTiles([['年化收益',grPct(metrics.cagr*100)],['最大回撤',grPct(metrics.max_drawdown*100)],
-              ['年化波动',grPct(metrics.volatility*100)],['调仓次数',trades[key].length]])+
-            grCard('归一化净值 · TWR','<div style="height:300px"><canvas id="gmFamilyChart"></canvas></div>')+
-            grCard('代理区间','QQQM · '+grEscape(fmt(d.audit.qqqm))+'<br>BOXX · '+grEscape(fmt(d.audit.boxx))+
-              '<br>信用因子早期使用 LQD/IEF。HYG 20 / 63 / 99 日窗口启用日 '+grEscape([d.audit.hyg_20,d.audit.hyg_63,d.audit.hyg_99].join(' / ')))+
-            grCard('月末实际权重',grTable(['月末','信号',...d.assets,'现金'],signals[key].slice().reverse().map(s=>{
-              const w=weightsByDate.get(s.date);return [s.date,s.gear||'缺值',...[...w.actual,w.cash].map(x=>grPct(100*x))];
-            })))+grCard('模拟调仓 · 以初始本金为单位',grTable(['日期','信号日','原因','卖出','买入','成本'],
-              trades[key].slice().reverse().map(t=>[t.date,t.signal,t.reason,...[t.sell,t.buy,t.fee].map(x=>x.toFixed(5))])));
-          const select=document.getElementById('gmFlow');
-          select.selectedIndex=Number(recurring);
-          select.onchange=()=>render(select.selectedIndex===1);
-          if(gmFamilyChart) gmFamilyChart.destroy();
-          if(typeof Chart==='undefined') {document.getElementById('gmFamilyChart').parentNode.textContent='图表组件暂不可用';return;}
-          gmFamilyChart=new Chart(document.getElementById('gmFamilyChart'),{type:'line',data:{labels:rows.map(r=>r.date),
-            datasets:['nav','QQQ','QLD'].filter(k=>rows.every(r=>Number.isFinite(r[k]))).map((k,i)=>({
-              label:k==='nav'?'家庭稳健版':k,borderColor:['#4A3D7C','#108b85','#cb8523'][i],borderWidth:1.5,pointRadius:0,data:rows.map(r=>r[k])}))},
-            options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'index'},scales:{x:{ticks:{maxTicksLimit:6}}}}});
-        };
-        render(false);
-      } catch(e) { if(n===gmRequest) panel.textContent='家庭版回测数据不可用。'; }
-    }
-
     window.__reviewSubTab = function (mode, skipHash) {
       var live = document.getElementById('reviewLivePanel');
       var bt = document.getElementById('reviewBacktestPanel');
@@ -2488,19 +2225,21 @@
         t.classList.toggle('text-slate-600', !on);
         t.style.color = on ? 'var(--deep-purple)' : '';
       });
-      document.getElementById('reviewFamilyPanel').classList.toggle('hidden', mode !== 'family');
-      if (mode === 'family') {
-        if (!document.getElementById('gmFlow')) gmFamily();
-      } else {
-        gmRequest++;
+      const archive = mode === 'archive';
+      live.classList.toggle('hidden', !['live','archive'].includes(mode));
+      bt.classList.toggle('hidden', !archive);
+      stress.classList.toggle('hidden', mode !== 'stress');
+      document.getElementById('gmFamily').classList.toggle('hidden',mode !== 'backtest');
+      gmReviewMode = mode;
+      if (archive || mode === 'live') {
+        loadStrategyReview(document.querySelector('.review-period-active')?.dataset.rp || 'all');
       }
-      if (live) live.classList.toggle('hidden', mode !== 'live');
-      if (bt) bt.classList.toggle('hidden', mode !== 'backtest');
-      if (stress) stress.classList.toggle('hidden', mode !== 'stress');
-      if (mode === 'backtest') {
+      if (archive) {
         applyBacktestQueryParam();
         window.__renderBacktestPanel();
       }
+      if (mode === 'stress') loadStressTest();
+      if (mode === 'backtest') gmFamily();
       if (!skipHash && window.__updateRouteHash) {
         window.__updateRouteHash('review', mode);
       }
@@ -2513,6 +2252,7 @@
       if (phd) { phd.style.display = 'flex'; phd.textContent = '加载中…'; }
       try {
         var bundle = await loadBacktestBundle(period);
+        if (period!==__backtestState.period) return;
         __backtestState.lastTrades = bundle.trades;
         __backtestState.lastSummary = bundle.summary;
         __backtestState.lastNav = bundle.nav;
@@ -2526,6 +2266,7 @@
         if (ph) ph.style.display = 'none';
         if (phd) phd.style.display = 'none';
       } catch (err) {
+        if (period!==__backtestState.period) return;
         var hint = '加载失败：请确认 data/backtest 下存在 v1.3.1-*-{summary,nav,trades}.json；'
           + '本地请使用本仓库内 python3 server.py（含 /data/backtest/ 路由）并 Ctrl+C 后重启。';
         var detail = (err && err.message) ? (' (' + String(err.message) + ')') : '';
@@ -2847,74 +2588,76 @@
     }
 
     // ========== 智能粘贴解析 ==========
-    var _parsedSmartTrades = [];
+    let _parsedSmartTrades = [], _parsedTradeText = '';
+    function parseTradeLine(line) {
+      const m = line.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2})\s+(买入|卖出|Buy|Sell|[A-Z][A-Z.0-9-]*)\s+(买入|卖出|Buy|Sell|[A-Z][A-Z.0-9-]*)\s+\$?(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?![.\d])/i);
+      if (!m || /分红|合股拆股/.test(line)) return null;
+      const isAction = value => /^(买入|卖出|Buy|Sell)$/i.test(value);
+      const [direction, ticker] = isAction(m[2]) ? [m[2],m[3]] : [m[3],m[2]];
+      if (!isAction(direction) || isAction(ticker)) return null;
+      const date = m[1].split(/[-/]/).map(n => n.padStart(2,'0')).join('-');
+      const symbol = ticker.toUpperCase().replace(/^BRK-?B$/, 'BRK.B');
+      const action = /卖出|sell/i.test(direction) ? '卖出' : '买入';
+      const reason = Object.keys(ledgerReasons).find(k => line.includes(k) || line.includes(ledgerReasons[k]));
+      const type = line.match(/再平衡|定投|投弹|投机|现金管理/)?.[0] ||
+        (reason ? (reason === 'cash_fill' ? '定投' : '再平衡') : symbol === 'BOXX' ? '现金管理' : '定投');
+      const fee = line.match(/(?:佣金|手续费|commission)[:：=\s]*\$?(\d+(?:\.\d+)?)(?![.\d])/i);
+      if (!fee && /佣金|手续费|commission/i.test(line)) return null;
+      const batch = line.match(/(?:批次|batch_id)[:：=\s]*([\w.:-]+)/i)?.[1];
+      const month = line.match(/(?:信号月|signal_month)[:：=\s]*(\d{4}-\d{2})/i)?.[1];
+      if ((!batch && /批次|batch_id/i.test(line)) || (!month && /信号月|signal_month/i.test(line))) return null;
+      return {date,symbol,action,type,price:Number(m[4]),shares:Number(m[5]),commission:Number(fee?.[1] || 0),
+        batch_id:batch, signal_month:month, rebalance_reason:reason, strategy:reason || batch || month || type==='再平衡' ? 'gmas' : undefined};
+    }
     function parseSmartPaste() {
-      var text = (document.getElementById('smartPasteText') || {}).value || '';
-      var resultEl = document.getElementById('smartPasteResult');
-      var submitBtn = document.getElementById('btnSubmitSmartPaste');
-      var warnEl = document.getElementById('smartPasteCashWarn');
-      if (warnEl) warnEl.classList.add('hidden');
+      _parsedTradeText = document.getElementById('smartPasteText').value;
+      const lines = _parsedTradeText.split('\n').map(line=>line.trim()).filter(Boolean);
+      const rows = lines.map(parseTradeLine);
+      const result = document.getElementById('smartPasteResult');
+      const button = document.getElementById('btnSubmitSmartPaste');
       _parsedSmartTrades = [];
-      // 多种模式匹配
-      var patterns = [
-        /(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})\s+(?:买入|卖出|Buy|Sell)\s+(\S+)\s+\$?([\d.]+)\s+([\d.]+)\s*(?:股|shares)?/gi,
-        /(\d{4}[-\/]\d{1,2}[-\/]\d{1,2}).*?(QQQM|BRK\.?B|IAU|BOXX|IVV|VIG|QLD|SPY)\s+.*?(买入|卖出|Buy|Sell).*?\$?([\d.]+).*?([\d.]+)\s*(?:股|shares)/gi,
-      ];
-      var lines = text.split('\n');
-      lines.forEach(function(line) {
-        line = line.trim();
-        if (!line) return;
-        for (var pi = 0; pi < patterns.length; pi++) {
-          patterns[pi].lastIndex = 0;
-          var m = patterns[pi].exec(line);
-          if (m) {
-            var date = m[1].replace(/\//g, '-');
-            var sym, action, price, shares;
-            if (pi === 0) { action = /卖出|sell/i.test(line) ? '卖出' : '买入'; sym = m[2].toUpperCase(); price = parseFloat(m[3]); shares = parseFloat(m[4]); }
-            else { sym = m[2].toUpperCase().replace('BRKB','BRK.B'); action = /卖出|sell/i.test(m[3]) ? '卖出' : '买入'; price = parseFloat(m[4]); shares = parseFloat(m[5]); }
-            if (sym && price > 0 && shares > 0) {
-              _parsedSmartTrades.push({ date: date, symbol: sym, action: action, price: price, shares: shares, commission: 0, type: sym === 'BOXX' ? '现金管理' : '定投' });
-            }
-            return;
-          }
-        }
-      });
-      if (!_parsedSmartTrades.length) {
-        if (resultEl) resultEl.innerHTML = '<span style="color:#dc2626;">无法识别交易信息，请检查格式</span>';
-        if (submitBtn) submitBtn.classList.add('hidden');
+      button.classList.add('hidden');
+      if (!rows.length || rows.includes(null)) {
+        result.textContent = '请检查每行交易格式（日期、方向、标的、价格、股数），未提交。';
         return;
       }
-      if (resultEl) {
-        resultEl.innerHTML = '<div class="text-xs mb-1" style="color:var(--benchmark-gray);">识别到 ' + _parsedSmartTrades.length + ' 条交易：</div>'
-          + _parsedSmartTrades.map(function(t) { return '<div class="text-xs">' + t.date + ' ' + t.action + ' ' + t.symbol + ' $' + t.price + ' × ' + t.shares + '股 ' + _typeTag(t.type) + '</div>'; }).join('');
-      }
-      if (submitBtn) submitBtn.classList.remove('hidden');
-      // 现金余额校验
-      var totalBuy = _parsedSmartTrades.reduce(function(s, t) { return t.action === '买入' ? s + t.price * t.shares : s; }, 0);
-      if (totalBuy > 0 && allocationList) {
-        var boxxRow = allocationList.find(function(r) { return r.symbol === 'BOXX'; });
-        var boxxVal = boxxRow ? boxxRow.amount : 0;
-        if (totalBuy > boxxVal && warnEl) {
-          warnEl.textContent = '注意：买入总额 $' + totalBuy.toFixed(2) + ' 超过当前现金余额（BOXX $' + boxxVal.toFixed(2) + '），可能导致负现金';
-          warnEl.classList.remove('hidden');
-        }
-      }
+      _parsedSmartTrades = rows;
+      result.innerHTML = rows.map(t => '<div class="text-xs mb-2">' +
+        gmText([t.date,t.action,t.symbol,'$'+t.price,_m(t.shares)+'股','佣金 '+_usd(t.commission),_m(t.batch_id || ''),t.signal_month,ledgerReasons[t.rebalance_reason]].join(' ')) +
+        ' ' + _typeTag(t.type) + '</div>').join('');
+      button.classList.remove('hidden');
     }
     async function submitSmartPaste() {
       if (!_parsedSmartTrades.length) return;
-      for (var i = 0; i < _parsedSmartTrades.length; i++) {
-        await apiPost('/api/trades', _parsedSmartTrades[i]);
+      if (document.getElementById('smartPasteText').value !== _parsedTradeText) {
+        parseSmartPaste();
+        return;
+      }
+      const button = document.getElementById('btnSubmitSmartPaste');
+      if (button.disabled) return;
+      button.disabled = true;
+      const result = await apiPost('/api/trades', {rows:_parsedSmartTrades});
+      button.disabled = false;
+      if (!result.ok) {
+        alert(result.data?.error || '未确认保存，请先核对交易明细。');
+        return;
       }
       _parsedSmartTrades = [];
       window.__closeModal('modalSmartPaste');
       var ta = document.getElementById('smartPasteText'); if (ta) ta.value = '';
       var re = document.getElementById('smartPasteResult'); if (re) re.innerHTML = '';
       var sb = document.getElementById('btnSubmitSmartPaste'); if (sb) sb.classList.add('hidden');
-      await loadTrades(); await loadReturnsOverview(); await loadAllocation(); await loadSignals(); loadTradeSummary('all');
+      await refreshLedgerViews();
     }
 
     // ========== 事件绑定（DOMContentLoaded 后绑定，委托到 document 捕获阶段）==========
     function bindEvents() {
+      // Scrolling a long form must not step the focused price, quantity or cash.
+      document.addEventListener('wheel', function(e) {
+        if (e.target === document.activeElement && e.target.matches?.('input[type="number"]')) {
+          e.target.blur();
+        }
+      }, {capture:true, passive:true});
       var root = document.documentElement || document.body;
       if (!root) {
         debugLog('documentElement 不可用，50ms 后重试', true);
@@ -2923,8 +2666,6 @@
       }
       document.addEventListener('click', function (e) {
         try {
-          var btn = e.target.closest && e.target.closest('.nav-btn[data-section]');
-          if (btn) { e.preventDefault(); e.stopPropagation(); showSection(btn.dataset.section); return; }
           var tdToggle = e.target.closest && e.target.closest('#toundanEstimateToggle');
           if (tdToggle) {
             e.preventDefault(); e.stopPropagation();
@@ -3044,40 +2785,6 @@
             }
             return;
           }
-          var adjK = e.target.closest && e.target.closest('.btn-adjust-k');
-          if (adjK) {
-            e.preventDefault(); e.stopPropagation();
-            var curK = _get_settings_cache ? _get_settings_cache.K_MAX_CAP : 0.2;
-            apiPost('/api/update-settings', {K_MAX_CAP: curK / 2}).then(function() { loadStrategyReview('all'); loadSignals(); });
-            return;
-          }
-          var adjM = e.target.closest && e.target.closest('.btn-adjust-m');
-          if (adjM) {
-            e.preventDefault(); e.stopPropagation();
-            var curM = _get_settings_cache ? _get_settings_cache.MONTHLY_BASE_OVERRIDE : 2000;
-            apiPost('/api/update-settings', {MONTHLY_BASE_OVERRIDE: Math.round(curM * 1.2)}).then(function() { loadStrategyReview('all'); loadSignals(); });
-            return;
-          }
-          var adjDiv = e.target.closest && e.target.closest('.btn-adjust-div');
-          if (adjDiv) {
-            e.preventDefault(); e.stopPropagation();
-            var cs = _get_settings_cache || {};
-            var curRate = cs.dividend_withholding_rate != null ? cs.dividend_withholding_rate : 0.30;
-            var curOff = cs.dividend_reinvest_offset_bd != null ? cs.dividend_reinvest_offset_bd : 5;
-            var rStr = prompt('预扣税率（0~0.5）：\n  0.30 = 非居民默认\n  0.10 = 中美税收协定（需 W-8BEN）\n  0    = 美国税务居民', String(curRate));
-            if (rStr === null) return;
-            var rNum = Number(rStr);
-            if (isNaN(rNum)) { alert('税率需为数字'); return; }
-            var oStr = prompt('付息日偏移（0~10，工作日）：\n  5 = Invesco / SPDR 等常见 ETF\n  0 = 用除息日收盘价（旧口径近似）', String(curOff));
-            if (oStr === null) return;
-            var oNum = Number(oStr);
-            if (isNaN(oNum)) { alert('偏移需为数字'); return; }
-            apiPost('/api/update-settings', {
-              dividend_withholding_rate: rNum,
-              dividend_reinvest_offset_bd: oNum,
-            }).then(function() { loadStrategyReview('all'); loadSignals(); });
-            return;
-          }
           if (e.target.id === 'btnSubmitSmartPaste') { e.preventDefault(); e.stopPropagation(); submitSmartPaste(); return; }
           if (e.target.id === 'btnSaveGhPat') {
             e.preventDefault(); e.stopPropagation();
@@ -3173,7 +2880,7 @@
             openModal('modalFund'); return;
           }
           if (e.target.id === 'cancelFund') { e.preventDefault(); e.stopPropagation(); closeModal('modalFund'); return; }
-          if (e.target.id === 'btnAddTrade') {
+          if (e.target.closest?.('#btnAddTrade')) {
             e.preventDefault(); e.stopPropagation();
             tradeEditIndex = null;
             var tit = document.getElementById('modalTradeTitle'); if (tit) tit.textContent = '添加交易';
@@ -3201,11 +2908,7 @@
                     toast.classList.remove('hidden');
                     setTimeout(function() { if (toast) toast.classList.add('hidden'); }, 6000);
                   }
-                  await loadTrades();
-                  await loadReturnsOverview();
-                  await loadAllocation();
-                  await loadSignals();
-                  loadTradeSummary('all');
+                  await refreshLedgerViews();
                 } else {
                   alert('同步失败，请检查后端是否运行');
                 }
@@ -3248,7 +2951,7 @@
             if (isNaN(idx) || idx < 0 || idx >= fundRecords.length) { debugLog('删除出入金：索引无效', true); return; }
             if (!confirm('确定删除这条出入金记录？')) return;
             apiPost('/api/fund-records/delete', { index: idx }).then(function(result) {
-              if (result.ok) { debugLog('删除出入金成功'); loadFundRecords(); loadReturnsOverview(); loadAllocation(); loadSignals(); }
+              if (result.ok) { debugLog('删除出入金成功'); refreshLedgerViews(); }
               else { debugLog('删除出入金失败 status=' + result.status, true); alert(result.status === 404 ? '删除失败（索引无效或请刷新后重试）' : '删除失败'); }
             }).catch(function(err) { debugLog('删除出入金异常: ' + (err && err.message), true); alert('删除失败'); });
             return;
@@ -3271,6 +2974,7 @@
               form.shares.value = r.shares != null ? r.shares : '';
               form.commission.value = r.commission != null ? r.commission : 0;
               form.type.value = r.type || '定投';
+              for (const key of ['batch_id','signal_month','rebalance_reason']) form.elements[key].value = r[key] || '';
             }
             tradeEditIndex = idx;
             var tit = document.getElementById('modalTradeTitle'); if (tit) tit.textContent = '编辑交易';
@@ -3299,7 +3003,7 @@
             if (isNaN(idx) || idx < 0 || idx >= trades.length) { debugLog('删除交易：索引无效', true); return; }
             if (!confirm('确定删除这条交易记录？')) return;
             apiPost('/api/trades/delete', { index: idx }).then(function(result) {
-              if (result.ok) { debugLog('删除交易成功'); loadTrades(); loadReturnsOverview(); loadAllocation(); loadSignals(); }
+              if (result.ok) { debugLog('删除交易成功'); refreshLedgerViews(); }
               else { debugLog('删除交易失败 status=' + result.status, true); alert(result.status === 404 ? '删除失败（索引无效或请刷新后重试）' : '删除失败'); }
             }).catch(function(err) { debugLog('删除交易异常: ' + (err && err.message), true); alert('删除失败'); });
             return;
@@ -3332,11 +3036,8 @@
               form.reset();
               fundEditIndex = null;
               var tit = document.getElementById('modalFundTitle'); if (tit) tit.textContent = '批量添加入出金';
-              await loadFundRecords();
-              await loadReturnsOverview();
-              await loadAllocation();
-              await loadSignals();
-            } else { alert(result.status === 404 ? '提交失败（索引无效或请刷新后重试）' : '提交失败，请检查后端是否运行'); }
+              await refreshLedgerViews();
+            } else { alert(result.data?.error || '提交失败，请检查后端是否运行'); }
           } catch (err) { debugLog('formFund: ' + (err && err.message), true); alert('提交失败'); }
           return;
         }
@@ -3351,8 +3052,9 @@
               alert('分红与合股拆股只能由「同步分红/拆股」自动生成；要对账请编辑已有的记录。');
               return;
             }
-            if (sym === 'BOXX') tradeType = '现金管理';
             var body = { date: fd.get('date'), symbol: sym, action: fd.get('tradeAction') || '买入', price: Number(fd.get('price')), shares: Number(fd.get('shares')), commission: Number(fd.get('commission')) || 0, type: tradeType };
+            for (const key of ['batch_id','signal_month','rebalance_reason']) body[key] = fd.get(key).trim();
+            if (body.batch_id || body.signal_month || body.rebalance_reason || tradeType === '再平衡') body.strategy = 'gmas';
             var result = tradeEditIndex !== null
               ? await apiPost('/api/trades/update', Object.assign({ index: tradeEditIndex }, body))
               : await apiPost('/api/trades', body);
@@ -3361,11 +3063,8 @@
               form.reset();
               tradeEditIndex = null;
               var tit = document.getElementById('modalTradeTitle'); if (tit) tit.textContent = '添加交易';
-              await loadTrades();
-              await loadReturnsOverview();
-              await loadAllocation();
-              await loadSignals();
-            } else { alert(result.status === 404 ? '提交失败（索引无效或请刷新后重试）' : '提交失败，请检查后端是否运行'); }
+              await refreshLedgerViews();
+            } else { alert(result.data?.error || '提交失败，请检查后端是否运行'); }
           } catch (err) { debugLog('formTrade: ' + (err && err.message), true); alert('提交失败'); }
         }
       }, true);
@@ -3392,6 +3091,12 @@
       window.__historyTab = showHistoryTab;
       window.__openModal = openModal;
       window.__closeModal = closeModal;
+      if (window.__acceptanceReadOnly) {
+        document.querySelectorAll('#btnAddFund,#btnAddTrade,#btnSmartPaste,#btnSyncCorpActions,#section-history th:last-child.cloud-hide-col').forEach(el=>{
+          el.style.display='none';
+          el.disabled=true;
+        });
+      }
       if (window.__isCloudMode) {
         window.__sensitiveHidden = true;
         document.querySelectorAll('.btn-toggle-sensitive').forEach(function(b) { b.style.display = 'none'; });
@@ -3409,29 +3114,12 @@
         var bannerEl = document.getElementById('bannerRestartBackend');
         if (bannerEl) bannerEl.style.display = 'none';
       }
+      initTradeTypeFilters();
       if (window.__applyRoute) window.__applyRoute();
       if (window.__isCloudMode) await ensureCloudVersion();
       else await ensureLocalVersion();
       updateGlobalStatusBar({});
       checkBackendVersion();
-      loadReturnsOverview();
-      loadAllocation();
-      loadFundRecords();
-      initTradeTypeFilters();
-      loadTrades();
-      loadTradeSummary('all');
-      // 懒加载：仅在直接进入对应标签时才触发，否则推迟到用户首次切换时
-      var secSignals = document.getElementById('section-signals');
-      var secReview = document.getElementById('section-review');
-      if (secSignals && !secSignals.classList.contains('hidden')) {
-        __lazyLoaded.signals = true;
-        loadSignals();
-      }
-      if (secReview && !secReview.classList.contains('hidden')) {
-        __lazyLoaded.review = true;
-        var activeRevBtn = document.querySelector('.review-period-btn.review-period-active');
-        loadStrategyReview(activeRevBtn ? activeRevBtn.dataset.rp : 'all');
-      }
     }
 
     bindEvents();
@@ -3439,7 +3127,7 @@
 
     // ========== URL 参数自动录入交易 ==========
     (async function autoTradeFromURL() {
-      if (window.__isCloudMode) return;
+      if (window.__isCloudMode || window.__acceptanceReadOnly) return;
       var params = new URLSearchParams(window.location.search);
       var date = params.get('date'), symbol = params.get('symbol'),
           price = params.get('price'), shares = params.get('shares');
@@ -3448,22 +3136,19 @@
       var action = params.get('tradeAction') || '买入';
       var commission = Number(params.get('commission')) || 0;
       var type = params.get('type') || '定投';
-      if (symbol === 'BOXX') type = '现金管理';
+      if (symbol === 'BOXX' && !params.has('type')) type = '现金管理';
       var body = {
         date: date.trim(), symbol: symbol, action: action,
         price: Number(price), shares: Number(shares),
         commission: commission, type: type
       };
       history.replaceState(null, '', window.location.pathname);
+      if (!window.confirm('确认录入已成交交易？' + [date, action, symbol, type, price, '×', _m(shares), '佣金', _usd(commission)].join(' '))) return;
       var result = await apiPost('/api/trades', body);
       if (result.ok) {
         showSection('history');
         showHistoryTab('trades');
-        await loadTrades();
-        await loadReturnsOverview();
-        await loadAllocation();
-        await loadSignals();
-        loadTradeSummary('all');
+        await refreshLedgerViews();
       } else {
         alert('URL 自动录入失败，请检查后端是否运行');
       }

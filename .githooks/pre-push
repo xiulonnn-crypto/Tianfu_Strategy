@@ -1,7 +1,7 @@
 #!/bin/bash
 # .githooks/pre-push
 #
-# 推送到远端之前顺序执行两件事：
+# 推送到远端之前先检查公开数据，再执行两件事：
 #   1. CHANGELOG.md 的 [Unreleased] 块版本化
 #      - 若环境变量 NEXT_VERSION 已设置 → 使用该版本号
 #      - 否则 → 自动递增（如 0.1.0 → 0.1.0-002 → 0.1.0-003 ...）
@@ -25,17 +25,29 @@ BUMP_SCRIPT="$SCRIPT_DIR/bump_changelog.py"
 
 if [ ! -f "$CHANGELOG" ]; then
     echo "[pre-push] CHANGELOG.md 不存在，跳过"
-    exit 0
+    exit 1
 fi
 
 if ! command -v python3 &>/dev/null; then
     echo "[pre-push] ⚠️  python3 未找到，跳过 CHANGELOG 自动更新"
-    exit 0
+    exit 1
 fi
 
 # ── 执行版本更新 ───────────────────────────────────────────────────────────────
 
-cd "$PROJECT_ROOT"
+cd "$PROJECT_ROOT" || exit 1
+
+# Validate outgoing objects before any changelog or sync side effect.
+PUSH_TO_MAIN=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if ! python3 -m engines.public_gate --push "$local_sha" "$remote_sha" </dev/null; then
+        echo "[pre-push] 公开数据检查失败，阻止推送" >&2
+        exit 1
+    fi
+    if [ "$remote_ref" = refs/heads/main ]; then
+        PUSH_TO_MAIN=1
+    fi
+done
 
 if [ -n "$NEXT_VERSION" ]; then
     python3 "$BUMP_SCRIPT" "$NEXT_VERSION"
@@ -45,8 +57,8 @@ fi
 
 BUMP_EXIT=$?
 if [ $BUMP_EXIT -ne 0 ]; then
-    echo "[pre-push] ⚠️  CHANGELOG 更新脚本异常退出（code=$BUMP_EXIT），继续推送"
-    exit 0
+    echo "[pre-push] ⚠️  CHANGELOG 更新脚本异常退出（code=$BUMP_EXIT），阻止推送"
+    exit 1
 fi
 
 # ── 若 CHANGELOG 有改动则提交 ─────────────────────────────────────────────────
@@ -71,19 +83,10 @@ fi
 
 # ── Secrets 同步（仅推送 main）─────────────────────────────────────────────────
 
-PUSH_TO_MAIN=0
-while read -r _local_ref _local_sha remote_ref _remote_sha; do
-    case "$remote_ref" in
-        refs/heads/main)
-            PUSH_TO_MAIN=1
-            break
-            ;;
-    esac
-done
-
 if [ "$PUSH_TO_MAIN" -eq 1 ]; then
     if [ ! -x "$PROJECT_ROOT/sync-secrets.sh" ]; then
-        echo "[pre-push] ⚠️  未找到可执行的 ./sync-secrets.sh，跳过 Secrets 同步" >&2
+        echo "[pre-push] ⚠️  未找到可执行的 ./sync-secrets.sh，阻止推送" >&2
+        exit 1
     else
         echo "[pre-push] 推送 main，开始同步原始数据到 GitHub Secrets..." >&2
         if ! (cd "$PROJECT_ROOT" && ./sync-secrets.sh); then

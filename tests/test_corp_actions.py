@@ -174,20 +174,16 @@ def test_sync_corp_actions_dedup_dividend(tmp_trades_file, monkeypatch):
 
 
 def test_sync_dividend_applies_withholding_and_pay_date_open(tmp_trades_file, monkeypatch):
-    """复现 IB DRIP 口径：股数 = (每股分红 × 持仓 × (1-税率)) / 付息日开盘价。
-
-    基于 QQQM 2026-03-23 实际分红反推的案例：
-      div_per=0.328，持仓=156.5，税率=0.30，付息日开盘=233.57 → 0.153889
-    """
+    """合成分红样例，核验预扣税与付息日开盘价口径：股数 = (每股分红 × 持仓 × (1-税率)) / 付息日开盘价。"""
     import server as srv
 
     initial = [
         {
-            "date": "2026-01-10",
-            "symbol": "QQQM",
+            "date": "2025-02-03",
+            "symbol": "SYN",
             "action": "买入",
             "price": 200,
-            "shares": 156.5,
+            "shares": 24.5,
             "commission": 0,
             "type": "定投",
         }
@@ -202,20 +198,20 @@ def test_sync_dividend_applies_withholding_and_pay_date_open(tmp_trades_file, mo
 
     _install_fake_yfinance(
         monkeypatch, srv,
-        ex_date="2026-03-23", div_per_share=0.328,
-        ex_close=242.07, pay_open=233.57,
+        ex_date="2025-04-07", div_per_share=0.625,
+        ex_close=112.0, pay_open=125.0,
     )
 
-    out = srv.sync_corp_actions_from_yfinance(symbol_filter="QQQM")
+    out = srv.sync_corp_actions_from_yfinance(symbol_filter="SYN")
     assert len(out["inserted"]) == 1
     row = out["inserted"][0]
-    expected = 0.328 * 156.5 * 0.70 / 233.57
+    expected = 0.625 * 24.5 * 0.70 / 125.0
     assert abs(row["shares"] - expected) < 1e-5
-    assert abs(row["shares"] - 0.153889) < 1e-4
+    assert abs(row["shares"] - 0.08575) < 1e-4
     assert row["type"] == srv.TYPE_DIVIDEND
     assert row["auto"] is True
     assert row.get("withholding_rate") == pytest.approx(0.30)
-    assert row.get("reinvest_price") == pytest.approx(233.57, abs=1e-4)
+    assert row.get("reinvest_price") == pytest.approx(125.0, abs=1e-4)
 
 
 def test_sync_dividend_falls_back_to_ex_close_when_pay_open_missing(tmp_trades_file, monkeypatch):
@@ -224,8 +220,8 @@ def test_sync_dividend_falls_back_to_ex_close_when_pay_open_missing(tmp_trades_f
 
     initial = [
         {
-            "date": "2026-01-10",
-            "symbol": "QQQM",
+            "date": "2025-02-03",
+            "symbol": "SYN",
             "action": "买入",
             "price": 200,
             "shares": 100.0,
@@ -243,16 +239,16 @@ def test_sync_dividend_falls_back_to_ex_close_when_pay_open_missing(tmp_trades_f
 
     _install_fake_yfinance(
         monkeypatch, srv,
-        ex_date="2026-03-23", div_per_share=0.328,
-        ex_close=242.07, pay_open=None,
+        ex_date="2025-04-07", div_per_share=0.625,
+        ex_close=112.0, pay_open=None,
     )
 
-    out = srv.sync_corp_actions_from_yfinance(symbol_filter="QQQM")
+    out = srv.sync_corp_actions_from_yfinance(symbol_filter="SYN")
     assert len(out["inserted"]) == 1
     row = out["inserted"][0]
-    expected = 0.328 * 100.0 * 0.70 / 242.07
+    expected = 0.625 * 100.0 * 0.70 / 112.0
     assert abs(row["shares"] - expected) < 1e-5
-    assert row.get("reinvest_price") == pytest.approx(242.07, abs=1e-4)
+    assert row.get("reinvest_price") == pytest.approx(112.0, abs=1e-4)
 
 
 def test_sync_dividend_respects_zero_withholding(tmp_trades_file, monkeypatch):
@@ -261,8 +257,8 @@ def test_sync_dividend_respects_zero_withholding(tmp_trades_file, monkeypatch):
 
     initial = [
         {
-            "date": "2026-01-10",
-            "symbol": "QQQM",
+            "date": "2025-02-03",
+            "symbol": "SYN",
             "action": "买入",
             "price": 200,
             "shares": 100.0,
@@ -280,13 +276,13 @@ def test_sync_dividend_respects_zero_withholding(tmp_trades_file, monkeypatch):
 
     _install_fake_yfinance(
         monkeypatch, srv,
-        ex_date="2026-03-23", div_per_share=0.328,
-        ex_close=242.07, pay_open=242.07,
+        ex_date="2025-04-07", div_per_share=0.625,
+        ex_close=112.0, pay_open=112.0,
     )
 
-    out = srv.sync_corp_actions_from_yfinance(symbol_filter="QQQM")
+    out = srv.sync_corp_actions_from_yfinance(symbol_filter="SYN")
     row = out["inserted"][0]
-    expected = 0.328 * 100.0 / 242.07
+    expected = 0.625 * 100.0 / 112.0
     assert abs(row["shares"] - expected) < 1e-5
 
 
@@ -296,11 +292,11 @@ def test_api_trades_update_preserves_auto_dividend(tmp_trades_file):
 
     initial = [
         {
-            "date": "2026-03-23",
-            "symbol": "QQQM",
+            "date": "2025-04-07",
+            "symbol": "SYN",
             "action": "买入",
             "price": 0.0,
-            "shares": 0.212054,
+            "shares": 0.12125,
             "commission": 0.0,
             "type": srv.TYPE_DIVIDEND,
             "auto": True,
@@ -312,11 +308,11 @@ def test_api_trades_update_preserves_auto_dividend(tmp_trades_file):
     client = srv.app.test_client()
     resp = client.post("/api/trades/update", json={
         "index": 0,
-        "date": "2026-03-23",
-        "symbol": "QQQM",
+        "date": "2025-04-07",
+        "symbol": "SYN",
         "action": "买入",
         "price": 0.0,
-        "shares": 0.1539,
+        "shares": 0.08575,
         "commission": 0.0,
         "type": srv.TYPE_DIVIDEND,
     })
@@ -324,7 +320,7 @@ def test_api_trades_update_preserves_auto_dividend(tmp_trades_file):
     assert resp.get_json().get("ok") is True
 
     rows = srv.get_trades()
-    assert abs(rows[0]["shares"] - 0.1539) < 1e-6
+    assert abs(rows[0]["shares"] - 0.08575) < 1e-6
     assert rows[0]["auto"] is True
     assert rows[0]["type"] == srv.TYPE_DIVIDEND
 
@@ -336,11 +332,11 @@ def test_api_trades_new_dividend_still_rejected(tmp_trades_file):
     srv.save_json(srv.TRADES_FILE, [])
     client = srv.app.test_client()
     resp = client.post("/api/trades", json={
-        "date": "2026-03-23",
-        "symbol": "QQQM",
+        "date": "2025-04-07",
+        "symbol": "SYN",
         "action": "买入",
         "price": 0.0,
-        "shares": 0.1,
+        "shares": 0.03125,
         "commission": 0.0,
         "type": srv.TYPE_DIVIDEND,
     })

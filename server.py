@@ -9,6 +9,7 @@ from __future__ import annotations
 import bisect
 import json
 import math
+import re
 import os
 import threading
 import time
@@ -22,9 +23,49 @@ import pandas as pd
 import yfinance as yf
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
+import sys
+from engines import gmas_api, gmas_routes
+from engines.account_nav import valuation_rows
+from engines.gmas_live import LOCK as _GMAS_LOCK, write as _atomic_write
 
-app = Flask(__name__, static_folder=".")
-CORS(app)
+app = Flask(__name__, static_folder=None)
+CORS(app, resources={r"/api/(?!gmas/).*": {"origins": "*"}})
+app.config["GMAS_READ_ONLY"] = os.environ.get("GMAS_READ_ONLY") == "1"
+
+
+@app.before_request
+def _acceptance_guard():
+    if app.config["GMAS_READ_ONLY"]:
+        if request.method not in ("GET", "HEAD"):
+            return jsonify(ok=False, error_code="read_only"), 405
+        if (request.host not in ("127.0.0.1:1001", "localhost:1001", "localhost")
+                or request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+                or request.headers.get("Origin") not in (None, "http://" + request.host)):
+            return jsonify(ok=False, error_code="local_only"), 403
+
+
+@app.after_request
+def _acceptance_cache(response):
+    if app.config["GMAS_READ_ONLY"]:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+gmas_api.register(sys.modules[__name__])
+gmas_routes.register(sys.modules[__name__])
+
+
+@app.before_request
+def _serialize_account_updates():
+    if request.method == "POST" and not request.path.startswith("/api/gmas/"):
+        _GMAS_LOCK.acquire()
+        request.environ["gmas_lock"] = True
+
+
+@app.teardown_request
+def _release_account_lock(error):
+    if request.environ.pop("gmas_lock", False):
+        _GMAS_LOCK.release()
 
 # 数据文件路径（与 server.py 同目录下的 data 文件夹）
 BASE_DIR = Path(__file__).resolve().parent
@@ -79,7 +120,7 @@ _YFIN_HISTORY_FETCH_LOCK = threading.Lock()
 TYPE_DIVIDEND = "分红"
 TYPE_CORP_SPLIT = "合股拆股"
 ALLOWED_TRADE_TYPES = frozenset(
-    {"定投", "投弹", "投机", "现金管理", TYPE_DIVIDEND, TYPE_CORP_SPLIT}
+    {"定投", "投弹", "投机", "再平衡", "现金管理", TYPE_DIVIDEND, TYPE_CORP_SPLIT}
 )
 
 # 分红再投资模型默认参数：对齐 IB 对美股非居民 DRIP 的实际口径
@@ -139,8 +180,7 @@ def _is_corp_action(t):
 
 
 def _normalize_trade_type(raw):
-    s = (raw or "定投").strip()
-    return s if s in ALLOWED_TRADE_TYPES else "定投"
+    return raw.strip() if isinstance(raw, str) and raw.strip() in ALLOWED_TRADE_TYPES else None
 
 
 def load_json(path, default):
@@ -154,17 +194,49 @@ def load_json(path, default):
 
 def save_json(path, data):
     """写入 JSON 文件。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    _atomic_write(path, data)
+
+
+class InvalidLedger(ValueError):
+    """An unreadable account must never be treated as a new account."""
+
+
+@app.errorhandler(InvalidLedger)
+def invalid_ledger_response(_error):
+    return jsonify(ok=False, error_code="invalid_ledger", error="数据待核实"), 422
+
+
+def _read_ledger(path):
+    if not path.exists():
+        if app.config["GMAS_READ_ONLY"]:
+            raise InvalidLedger()
+        return []
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(rows, list):
+            raise InvalidLedger()
+        fields = ("amount",) if path == FUND_FILE else ("shares", "price")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise InvalidLedger()
+            datetime.strptime(row["date"], "%Y-%m-%d")
+            if not all(type(row[k]) in (int, float) and math.isfinite(row[k]) for k in fields):
+                raise InvalidLedger()
+            if path == TRADES_FILE and (row["action"] not in ("买入", "卖出") or
+                    not isinstance(row["symbol"], str) or not row["symbol"].strip() or
+                    row["shares"] <= 0 or not math.isfinite(row.get("commission") or 0)):
+                raise InvalidLedger()
+        return rows
+    except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+        raise InvalidLedger() from exc
 
 
 def get_fund_records():
-    return load_json(FUND_FILE, [])
+    return _read_ledger(FUND_FILE)
 
 
 def get_trades():
-    return load_json(TRADES_FILE, [])
+    return _read_ledger(TRADES_FILE)
 
 
 def _signed_fund_amount(record):
@@ -1723,6 +1795,9 @@ def compute_value_growth_chart(trades_list, history_cache, bench_cache,
 @app.route("/")
 def index():
     """前端单页"""
+    if app.config["GMAS_READ_ONLY"]:
+        return (BASE_DIR / "index.html").read_text(encoding="utf-8").replace(
+            "<head>", "<head><script>window.__acceptanceReadOnly=true</script>", 1)
     return send_from_directory(".", "index.html")
 
 
@@ -1760,7 +1835,7 @@ def api_version():
     updated_at = None
     if mtimes:
         updated_at = datetime.fromtimestamp(max(mtimes), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return jsonify({"edit_delete": True, "corp_actions": True, "updated_at": updated_at})
+    return jsonify({"schema_version": 2, "gmas": True, "edit_delete": True, "corp_actions": True, "updated_at": updated_at})
 
 
 @app.route("/api/fund-records", methods=["GET"])
@@ -1783,7 +1858,11 @@ def api_fund_records_post():
     except (TypeError, ValueError):
         return jsonify({"error": "amount 需为数字"}), 400
     records = get_fund_records()
-    records.append({"date": date, "amount": amount, "note": note})
+    row = {"date": date, "amount": amount, "note": note}
+    if any(r.get("date")==date and _signed_fund_amount(r)==_signed_fund_amount(row) for r in records):
+        if request.headers.get("X-Confirm-Duplicate") != str(len(records)):
+            return jsonify(error="同日同额资金记录已存在", duplicate_at=len(records)), 409
+    records.append(row)
     save_json(FUND_FILE, records)
     return jsonify({"ok": True})
 
@@ -1839,11 +1918,28 @@ def api_trades():
 def api_trades_post():
     """新增一条交易"""
     data = request.get_json() or {}
-    row, err = _trade_row_from_request(data)
-    if err:
-        return jsonify({"error": err}), 400
+    # 智能粘贴整组校验后一次替换，避免中途失败后重试导致重复记账。
+    requested = data.get("rows", [data]) if isinstance(data, dict) else []
+    if not isinstance(requested, list) or not requested:
+        return jsonify(error="交易明细不能为空"), 400
+    rows = []
+    for item in requested:
+        row, err = _trade_row_from_request(item)
+        if err:
+            return jsonify(error=err), 400
+        rows.append(row)
     trades_list = get_trades()
-    trades_list.append(row)
+    def fill_key(r):
+        return (r.get("date"), str(r.get("symbol")).upper().replace("BRK-B", "BRK.B"),
+                r.get("action"), r.get("price"), r.get("shares"), r.get("commission") or 0)
+
+    seen = {fill_key(r) for r in trades_list if not _is_corp_action(r)}
+    for row in rows:
+        key = fill_key(row)
+        if key in seen and request.headers.get("X-Confirm-Duplicate") != str(len(trades_list)):
+            return jsonify(error="同日同标的、方向、价格、股数与佣金的成交重复", duplicate_at=len(trades_list)), 409
+        seen.add(key)
+    trades_list.extend(rows)
     save_json(TRADES_FILE, trades_list)
     return jsonify({"ok": True})
 
@@ -1881,10 +1977,14 @@ def api_trades_update():
     if idx < 0 or idx >= len(trades_list):
         return jsonify({"error": "索引无效"}), 404
     existing = trades_list[idx] or {}
-    if existing.get("auto") is True:
-        data = dict(data)
-        data["auto"] = True
-    row, err = _trade_row_from_request(data)
+    if existing.get("auto") and (existing.get("type") != data.get("type") or
+            any(existing.get(k) != data.get(k) for k in ("date", "symbol", "action"))):
+        return jsonify(error="公司行为不允许更改标的、日期、方向或类型"), 400
+    data = dict(data)
+    for key in TRADE_LINK_FIELDS:
+        if key in existing:
+            data.setdefault(key, existing[key])
+    row, err = _trade_row_from_request(data, auto=existing.get("auto") is True)
     if err:
         return jsonify({"error": err}), 400
     if existing.get("auto") is True:
@@ -1894,6 +1994,9 @@ def api_trades_update():
         ):
             if k in existing and k not in row:
                 row[k] = existing[k]
+    for field in ("id", "fund_id"):
+        if field in existing:
+            row[field] = existing[field]
     trades_list[idx] = row
     save_json(TRADES_FILE, trades_list)
     return jsonify({"ok": True})
@@ -2448,10 +2551,15 @@ def api_allocation():
     end 取今日（exclusive）而非明日，确保只使用已完成交易日的收盘价，
     避免盘中实时价导致每次刷新价格不一致的问题。
     """
-    trades_list = get_trades()
+    trades_list = valuation_rows(get_trades())
     symbols = get_all_symbols(trades_list)
     if not symbols:
-        return jsonify([])
+        day = datetime.now().date().isoformat()
+        cash = compute_pure_cash_position([], get_fund_records(), as_of_date=day)
+        rows = [dict(symbol="现金", is_pure_cash=True, is_cash=True,
+                     amount=round(cash, 2), pct=100 if cash > 0 else 0,
+                     shares=None, price=None, avg_cost=None)] if cash else []
+        return jsonify(rows=rows, total_value=cash, risk_total=0, data_as_of=day)
 
     dt = datetime.now()
     start_fetch, end_fetch = _compute_fetch_range(trades_list)
@@ -2538,8 +2646,8 @@ def api_asset_analysis(symbol):
     单标的盈亏归因分析：价格序列、VWAC 动态成本线、加仓散点、性能指标。
     价格数据源与 /api/allocation 使用同一套缓存，确保最新价与表格一致。
     """
-    symbol = symbol.strip().upper()
-    trades_list = get_trades()
+    symbol = symbol.strip().upper().replace("BRK-B", "BRK.B")
+    trades_list = valuation_rows(get_trades())
     all_symbols = get_all_symbols(trades_list)
 
     dt = datetime.now()
@@ -2732,44 +2840,65 @@ def api_asset_analysis(symbol):
     })
 
 
-def _trade_row_from_request(data):
+TRADE_LINK_FIELDS = ("batch_id", "signal_month", "strategy", "rebalance_reason")
+
+
+def _trade_row_from_request(data, *, auto=False):
     """
     从 POST body 构建一条交易 dict。分红/合股拆股仅允许 auto=true（同步写入）。
     返回 (row, error_message)；error_message 非空表示应返回 400。
     """
-    required = ["date", "symbol", "action", "price", "shares"]
-    for k in required:
-        if k not in data:
+    if not isinstance(data, dict) or (data.get("auto") and not auto):
+        return None, "公司行为仅允许自动同步"
+    for k in ("date", "symbol", "action"):
+        if not isinstance(data.get(k), str):
             return None, f"缺少 {k}"
+    date = data["date"].strip()
+    symbol = data["symbol"].strip().upper().replace("BRK-B", "BRK.B")
+    action = data["action"].strip()
+    if not gmas_routes.ASSET.fullmatch(symbol) or action not in ("买入", "卖出"):
+        return None, "标的或方向无效"
     try:
-        price = float(data["price"])
-        shares = float(data["shares"])
-        commission = float(data.get("commission") or 0)
-    except (TypeError, ValueError):
-        return None, "price/shares/commission 需为数字"
-    tp = _normalize_trade_type(data.get("type"))
-    if tp in (TYPE_DIVIDEND, TYPE_CORP_SPLIT) and not data.get("auto"):
+        if datetime.strptime(date, "%Y-%m-%d").date().isoformat() != date:
+            raise ValueError
+    except ValueError:
+        return None, "日期无效"
+    try:
+        values = [data.get("price"), data.get("shares"), data.get("commission", 0)]
+        if any(isinstance(v, bool) for v in values):
+            raise ValueError
+        price, shares, commission = map(float, values)
+        if not all(map(math.isfinite, (price, shares, commission, price * shares + commission))):
+            raise ValueError
+        if shares <= 0 or commission < 0 or price < 0 or (price == 0 and not auto):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        return None, "请核实价格、股数与佣金"
+    tp = _normalize_trade_type(data.get("type", "定投"))
+    if not tp:
+        return None, "交易类型无效"
+    if tp in (TYPE_DIVIDEND, TYPE_CORP_SPLIT) and not auto:
         return None, "分红与合股拆股仅可通过「同步分红/拆股」自动生成"
-    row = {
-        "date": data["date"].strip(),
-        "symbol": data["symbol"].strip(),
-        "action": data["action"].strip(),
-        "price": price,
-        "shares": shares,
-        "commission": commission,
-        "type": tp,
-    }
-    if data.get("auto") is True:
+    row = dict(date=date, symbol=symbol, action=action, price=price,
+               shares=shares, commission=commission, type=tp)
+    if auto:
         row["auto"] = True
-    sr = data.get("split_ratio")
-    if sr is not None:
-        try:
-            row["split_ratio"] = float(sr)
-        except (TypeError, ValueError):
-            pass
-    src = (data.get("source") or "").strip()
-    if src:
-        row["source"] = src
+    for key in TRADE_LINK_FIELDS:
+        value = data.get(key)
+        if value in (None, ""):
+            continue
+        if auto or not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value):
+            return None, f"{key} 格式无效"
+        row[key] = value
+    month = row.get("signal_month")
+    if month and not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
+        return None, "信号月份无效"
+    reason = row.get("rebalance_reason")
+    if reason == "cash_fill":
+        if tp != "定投" or action != "买入":
+            return None, "入金填坑须记为定投买入"
+    elif reason and (reason not in ("gear_change", "drift", "initial_transition") or tp != "再平衡"):
+        return None, "调仓原因与交易类型不符"
     return row, None
 
 
@@ -4023,8 +4152,7 @@ def api_signals():
     # ===== Put 保险 =====
     insurance = _compute_insurance(qe, model_state, total_value)
 
-    # 持久化状态
-    save_model_state(model_state)
+    # GET 是只读计算，禁止推进旧模型状态。
 
     single_T = risk_budget["T"] if risk_budget["T"] > 0 else 1
     max_toundan_times = int(available_reserve_pool / single_T) if single_T > 0 else 0
@@ -4051,10 +4179,6 @@ def api_signals():
         "history_7d": h7,
         "insurance": insurance,
     }
-    try:
-        append_signal_history_entry(signals_resp)
-    except Exception:
-        pass
     return jsonify(signals_resp)
 
 
@@ -4291,7 +4415,9 @@ def api_strategy_review():
 def api_update_settings():
     """更新可调参数，写入 model_state.json。"""
     data = request.get_json() or {}
-    state = load_model_state()
+    if set(data) - {"dividend_withholding_rate", "dividend_reinvest_offset_bd"}:
+        return jsonify(ok=False, error_code="frozen_settings"), 422
+    state = load_json(MODEL_STATE_FILE, {})
     s = state.get("settings", {})
     param_rules = {
         "K_MAX_CAP":                   (0.01, 0.5),
@@ -4477,45 +4603,10 @@ def api_stress_test():
     return jsonify({"stress": stress_result, "monte_carlo": mc_result})
 
 
+gmas_routes.register_reports(sys.modules[__name__])
+
 if __name__ == "__main__":
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    def _warmup_quantile():
-        """後台预热：服务启动时异步拉取分位数数据和市场行情，避免首次访问等待。
-        持有 _quantile_lock，使并发的首次请求等待本线程完成而非重复拉取 Yahoo。
-        """
-        try:
-            compute_quantile_engine()
-        except Exception:
-            pass
-        # 同步预热市场实时行情（api/signals 大盘概况区，4 并发约 3s）
-        market_syms = ("QQQ", "^VIX", "GLD", "^TNX")
-        try:
-            with ThreadPoolExecutor(max_workers=4) as ex:
-                futures = [ex.submit(fetch_realtime_quote, s) for s in market_syms]
-                for f in futures:
-                    try:
-                        f.result()
-                    except Exception:
-                        pass
-        except Exception:
-            pass
-
-    def _warmup_price_cache():
-        """后台预热历史价格缓存，使首个真实请求（returns-overview / allocation 等）
-        直接命中进程内存缓存，而不是等待 Yahoo Finance 网络拉取（通常 3–5 秒）。"""
-        import time as _t
-        _t.sleep(0.5)  # 确保 Flask 完成初始化
-        try:
-            trades_list = get_trades()
-            syms = get_all_symbols(trades_list) if trades_list else []
-            if not syms:
-                return
-            start_fetch, end_fetch = _compute_fetch_range(trades_list)
-            fetch_histories_with_bench(syms, start_fetch, end_fetch)
-        except Exception:
-            pass
-
-    threading.Thread(target=_warmup_quantile, daemon=True).start()
-    threading.Thread(target=_warmup_price_cache, daemon=True).start()
-    app.run(host="0.0.0.0", port=1001, debug=True)
+    from engines.local_service import serve
+    serve(app)

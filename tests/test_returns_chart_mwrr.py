@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""收益图 my_mwrr 与策略复盘超额收益（MWRR−DCA）终点一致。"""
+"""连续账户收益与冻结复盘分别核验。"""
 
 from __future__ import annotations
 
@@ -38,29 +38,27 @@ def client_mwrr_consistency():
          patch.object(server, "fetch_realtime_quote", return_value=None), \
          patch.object(server, "get_risk_free_us1y_annual_decimal", return_value=0.04), \
          patch.object(server, "get_trades", return_value=TRADES_FIXTURE), \
-         patch.object(server, "get_fund_records", return_value=[]):
+         patch.object(server, "get_fund_records", return_value=[dict(date="2025-04-02",amount=2000)]):
         with server.app.test_client() as c:
             yield c
 
 
-def test_returns_since_my_mwrr_minus_dca_matches_strategy_review_excess(client_mwrr_consistency):
-    r1 = client_mwrr_consistency.get("/api/returns-overview")
-    r2 = client_mwrr_consistency.get("/api/strategy-review?period=all")
-    assert r1.status_code == 200 and r2.status_code == 200
-    over = json.loads(r1.data.decode("utf-8"))
-    rev = json.loads(r2.data.decode("utf-8"))
+def test_funded_returns_independent_of_frozen_review(client_mwrr_consistency, monkeypatch, tmp_path):
+    from engines.gmas_live import write
+    monkeypatch.setattr(server, "DATA_DIR", tmp_path)
+    from datetime import datetime, timezone
+    monkeypatch.setitem(server.app.config, "GMAS_CLOCK", lambda: datetime(2027, 1, 6, tzinfo=timezone.utc))
+    monkeypatch.setattr(server, "MODEL_STATE_FILE", tmp_path/"state.json")
+    write(tmp_path/"gmas_v131_archive.json", dict(cutoff="2027-01-03",
+          review={"all": dict(excess_return=31), "1y_roll": dict(excess_return=12)}))
+    client = client_mwrr_consistency
+    over = client.get("/api/returns-overview").json
     ch = over["chart"]["since"]
-    assert ch.get("my_mwrr") and ch.get("dca"), "chart should expose my_mwrr and dca"
-    mw = ch["my_mwrr"][-1]
-    dca = ch["dca"][-1]
-    gap = round(mw - dca, 2)
-    assert gap == rev["excess_return"]
-    assert mw == over["cards"]["since"]["mwr_pct"]
-    assert over["chart"]["since"].get("excess_mwrr_minus_dca") == rev["excess_return"]
-
-    r1y = client_mwrr_consistency.get("/api/strategy-review?period=1y_roll")
-    assert r1y.status_code == 200
-    rev1y = json.loads(r1y.data.decode("utf-8"))
-    chroll = over["chart"]["1y_roll"]
-    if chroll.get("dca"):
-        assert chroll.get("excess_mwrr_minus_dca") == rev1y["excess_return"]
+    assert ch["my_mwrr"][-1] == over["cards"]["since"]["mwr_pct"]
+    assert ch["my_mwrr"][-1] == pytest.approx(7)
+    assert ch["dca"][-1] == pytest.approx(ch["bench"][-1])
+    for period, expected in [("all",31), ("1y_roll",12)]:
+        rev = client.get("/api/strategy-review?period="+period).json
+        assert rev == client.get("/api/archive/v131/review?period="+period).json
+        assert rev["excess_return"] == expected
+        assert round(ch["my_mwrr"][-1]-ch["dca"][-1],2) != expected

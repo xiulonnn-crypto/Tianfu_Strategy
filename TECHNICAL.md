@@ -1,6 +1,8 @@
 # TECHNICAL.md — 技术文档
 
 > 相关文档：[CLAUDE.md](CLAUDE.md) 项目说明书 · [ARCHITECTURE.md](ARCHITECTURE.md) 系统架构 · [DESIGN.md](DESIGN.md) 页面样式
+>
+> 说明：本文档示例中的金额、股数、日期与持仓数据均为合成演示值，不对应真实账户。
 
 ---
 

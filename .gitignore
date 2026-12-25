@@ -119,3 +119,7 @@ Icon[ ]
 *.log
 pip-log.txt
 pip-delete-this-directory.txt
+
+# GMAS private local state and staging
+data/gmas_*.json*
+data/.gmas-*

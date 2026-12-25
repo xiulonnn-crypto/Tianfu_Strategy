@@ -150,7 +150,7 @@ def test_cron_total_market_fires_at_least_10() -> None:
 
 
 def test_commit_step_has_push_retry() -> None:
-    """Commit computed data 步骤必须具备 push 失败后 rebase + 重试的能力。"""
+    """Commit computed data 步骤必须具备 push 冲突后重新计算并重试的能力。"""
     raw = WORKFLOW_PATH.read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
     jobs = data.get("jobs", {})
@@ -162,13 +162,13 @@ def test_commit_step_has_push_retry() -> None:
     )
     assert commit_step is not None, "compute.yml 中未找到 'Commit computed data' 步骤"
     body = commit_step.get("run", "")
-    # 必须包含循环/重试、rebase、fetch 三个信号，才能在 push 被拒时恢复
+    # 必须包含循环/重试、重算、fetch 三个信号，才能在 push 被拒时恢复
     assert "for " in body or "while " in body, (
         "Commit computed data 缺少重试循环（for/while）——一次 race 就会整次失败"
     )
-    assert "rebase" in body, (
-        "Commit computed data 缺少 rebase；拒绝后需 git pull --rebase 才能前进"
+    assert "python3 compute.py --cloud" in body and "git pull --rebase" not in body, (
+        "Commit computed data 必须重算，禁止重放旧结果"
     )
-    assert "git fetch" in body or "pull --rebase" in body, (
+    assert "git fetch" in body, (
         "Commit computed data 缺少对 origin 的拉取；retry 前必须先同步远端"
     )

@@ -52,9 +52,15 @@
           datasets.push({ label: 'QQQ 基准', data: data.qqq || [], borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.04)', fill: false, tension: 0.3, borderWidth: 1.5, pointRadius: 0 });
         }
         if (mode === 'dca' || mode === 'all') {
-          datasets.push({ label: '混合基准等额定投 (DCA)', data: data.dca || [], borderColor: '#BFA960', backgroundColor: 'rgba(191,169,96,0.04)', fill: false, tension: 0.3, borderWidth: 1.5, borderDash: [6, 3], pointRadius: 0 });
+          datasets.push({ label: '同现金流定投 (MWRR)', data: data.dca || [], borderColor: '#BFA960', backgroundColor: 'rgba(191,169,96,0.04)', fill: false, tension: 0.3, borderWidth: 1.5, borderDash: [6, 3], pointRadius: 0 });
         }
 
+        if (data.my_mwrr && data.my_mwrr.some(v => v != null)) {
+          datasets.push({label:'全账户 MWRR',data:data.my_mwrr,borderColor:'#0f766e',pointRadius:0,borderWidth:1.5});
+        }
+        if (document.getElementById('accountTheory')?.checked && data.theory?.some(v => v != null)) {
+          datasets.push({label:'GMAS 理论组合',data:data.theory,borderColor:'#be185d',pointRadius:0,borderWidth:1.5});
+        }
         // 定投/投弹散点标记（叠加在 Portfolio 线上）
         var markers = data.buy_markers || [];
         if (markers.length > 0 && data.my) {
@@ -137,18 +143,25 @@
       var chartData = returnsOverview && returnsOverview.chart && returnsOverview.chart[chartKey];
       var seriesKey = chartCompareMode === 'qqq' ? 'qqq' : (chartCompareMode === 'dca' ? 'dca' : null);
       if (seriesKey && chartData && Array.isArray(chartData[seriesKey])) {
-        // 回撤序列含区间起点（值为 0），而收益图的累计曲线从首个
-        // 日收益之后才开始。直接按索引使用会使全部基准点左移一日，
-        // 因而末个行情日（例如 10-16）没有基准数据。
+        var peak = 100;
+        // Legacy static series omitted the anchor. M4 already carries it.
         var comparisonValues = [0].concat(chartData[seriesKey]);
-        var peak = -Infinity;
-        var values = comparisonValues.slice(0, ds.labels.length).map(function(v) { peak = Math.max(peak, Number(v)); return Math.round((Number(v) - peak) * 100) / 100; });
+        if (chartData[seriesKey].length !== ds.labels.length - 1) comparisonValues = chartData[seriesKey];
+        var values = comparisonValues.slice(0, ds.labels.length).map(function(v) {
+          if (v == null) return null;
+          peak = Math.max(peak, 100+v);
+          return Math.round(((100+v)/peak-1)*10000)/100;
+        });
         datasets = [datasets[0], { label: chartCompareMode === 'qqq' ? 'QQQ 基准回撤 %' : 'DCA 回撤 %', data: values, borderColor: chartCompareMode === 'qqq' ? '#2563eb' : '#BFA960', backgroundColor: 'transparent', fill: false, tension: 0.2, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, order: 0 }];
       }
       if (chartCompareMode === 'all' && chartData) {
         function drawdown(values) {
-          var peak = -Infinity;
-          return [0].concat(values || []).slice(0, ds.labels.length).map(function(v) { peak = Math.max(peak, Number(v)); return Math.round((Number(v) - peak) * 100) / 100; });
+          var peak = 100;
+          function withAnchor(values) {
+            if (!values || values.length !== ds.labels.length - 1) return values || [];
+            return [0].concat(values || []).slice(0, ds.labels.length);
+          }
+          return withAnchor(values).map(function(v) { if(v==null) return null; peak = Math.max(peak,100+v); return Math.round(((100+v)/peak-1)*10000)/100; });
         }
         datasets.push(
           { label: 'QQQ 基准回撤 %', data: drawdown(chartData.qqq), borderColor: '#2563eb', backgroundColor: 'transparent', fill: false, tension: 0.2, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0 },
@@ -213,11 +226,15 @@
     }
 
     function selectedRiskMetrics(risk, periodKey, rfPct) {
-      if (!risk || chartCompareMode === 'bench') return Object.assign({}, risk || {}, { benchmark_label: '60/25/15 基准' });
+      if (!risk) return Object.assign({}, risk || {}, { benchmark_label: '60/25/15 基准' });
       var chartKey = periodKey === '1y_roll' ? '1y_roll' : periodKey;
       var chart = returnsOverview && returnsOverview.chart && returnsOverview.chart[chartKey];
       var bench = chart && chart[chartCompareMode], portfolio = chart && chart.my;
       if (!bench || !portfolio || bench.length !== portfolio.length || !bench.length) return risk;
+      if (bench.some(v=>v==null) || portfolio.some(v=>v<=-100)) {
+        return Object.assign({},risk,{benchmark_label:'DCA',bench_max_drawdown_pct:null,
+          bench_sharpe_ratio:null,bench_sortino_ratio:null,beta:null,alpha_pct:null});
+      }
       var peak = -Infinity, maxDd = 0, returns = [], portReturns = [];
       bench.forEach(function(v, i) {
         var level = 1 + Number(v) / 100; peak = Math.max(peak, level); maxDd = Math.max(maxDd, 1 - level / peak);
@@ -228,17 +245,19 @@
       function std(a, m) { return Math.sqrt(a.reduce(function(s, x) { return s + Math.pow(x - m, 2); }, 0) / Math.max(1, a.length - 1)); }
       var mb = n ? mean(returns) : 0, mp = n ? mean(portReturns) : 0, sb = n > 1 ? std(returns, mb) : 0;
       var downside = returns.filter(function(x) { return x < dailyRf; }).map(function(x) { return x - dailyRf; });
-      var downStd = downside.length ? Math.sqrt(mean(downside.map(function(x) { return x * x; }))) : 0;
+      var downStd = n ? Math.sqrt(downside.reduce((a,x)=>a+x*x,0)/n) : 0;
       var cov = n ? returns.reduce(function(s, x, i) { return s + (portReturns[i] - mp) * (x - mb); }, 0) / n : 0;
       var variance = n ? returns.reduce(function(s, x) { return s + Math.pow(x - mb, 2); }, 0) / n : 0;
-      var label = chartCompareMode === 'qqq' ? 'QQQ 基准' : 'DCA';
+      var label = chartCompareMode === 'qqq' ? 'QQQ 基准' : chartCompareMode === 'bench' ? '60/25/15 基准' : 'DCA';
+      var horizonRf = 100 * (Math.pow(1+dailyRf,n)-1);
+      var beta = variance>1e-18 ? Math.round(cov / variance * 100) / 100 : null;
       return Object.assign({}, risk, {
         benchmark_label: label,
         bench_max_drawdown_pct: Math.round(maxDd * 1000) / 10,
-        bench_sharpe_ratio: sb ? Math.round(Math.sqrt(252) * (mb - dailyRf) / sb * 100) / 100 : null,
-        bench_sortino_ratio: downStd ? Math.round(Math.sqrt(252) * (mb - dailyRf) / downStd * 100) / 100 : null,
-        beta: variance ? Math.round(cov / variance * 100) / 100 : null,
-        alpha_pct: Math.round(((Number(portfolio[portfolio.length - 1]) - Number(bench[bench.length - 1]))) * 100) / 100,
+        bench_sharpe_ratio: sb && rfPct!=null ? Math.round(Math.sqrt(252) * (mb - dailyRf) / sb * 100) / 100 : null,
+        bench_sortino_ratio: downStd && rfPct!=null ? Math.round(Math.sqrt(252) * (mb - dailyRf) / downStd * 100) / 100 : null,
+        beta: beta,
+        alpha_pct: beta==null || rfPct==null ? null : Math.round((portfolio.at(-1)-horizonRf-beta*(bench.at(-1)-horizonRf))*100)/100,
       });
     }
 
@@ -289,7 +308,7 @@
         if (risk && risk.alpha_pct != null) {
           elAlphaNote.textContent = (risk.alpha_pct > 0 ? '优于 CAPM 预期' : risk.alpha_pct < 0 ? '劣于 CAPM 预期' : '符合 CAPM 预期')
             + ' · 相对' + (risk.benchmark_label || '基准') + ' · 无风险 ' + rfLbl + '%';
-        } else { elAlphaNote.textContent = 'CAPM（含美国1Y ' + rfLbl + '%）相对混合基准，%'; }
+        } else { elAlphaNote.textContent = 'CAPM · 数据不足'; }
       }
 
       if (elBeta) elBeta.textContent = (risk && risk.beta != null) ? risk.beta : '--';
@@ -319,20 +338,67 @@
         requestAnimationFrame(function() { requestAnimationFrame(fn); });
       } else { setTimeout(fn, 0); }
     }
+    function reliableReturns(data) {
+      if (data?.status !== 'ready' || data.reason) return false;
+      return ['since','1d','1m','3m','1y','1y_roll'].every(key => {
+        const card = data.cards?.[key];
+        const series = data.chart?.[key]?.my;
+        const dates = data.chart?.[key]?.dates;
+        return Number.isFinite(card?.pct) && (card.mwr_pct == null || Number.isFinite(card.mwr_pct))
+          && Array.isArray(series) && series.length >= 2 && series[0] === 0
+          && Array.isArray(dates) && dates.length === series.length
+          && dates[dates.length-1] === data.data_as_of
+          && dates.every((d,i) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+            && (!i || d > dates[i-1] || (i === 1 && d === dates[0])))
+          && series.every(v => Number.isFinite(v) && v >= -100)
+          && Math.abs(series[series.length-1] - card.pct) < 0.005;
+      });
+    }
+
+    let accountRequest = 0;
     async function loadReturnsOverview() {
-      const data = await apiGet('/api/returns-overview');
-      if (!data) {
-        setReturnsCardsNoData();
-        updateRiskMetricsTexts(null, null);
-        updateMwrrCompare(null, null);
-        scheduleReturnsChartWork(function() {
-          updateRiskMetricsCharts(null);
-          buildReturnsChart(currentPeriod);
-          renderStrategyDriver(null);
-        });
+      const token = ++accountRequest;
+      if (!document.getElementById('accountEra')) {
+        document.getElementById('returnsCards').insertAdjacentHTML('beforebegin', `
+          <div class="mb-4 text-sm flex flex-wrap gap-3 items-center">
+            <label>全账户收益
+              <select id="accountEra" class="border rounded-lg px-3 py-2">
+                <option value="all">全部</option><option value="v131">v1.3.1 时期</option>
+                <option value="gmas">v2.0 GMAS 时期</option>
+              </select>
+            </label>
+            <label><input type="checkbox" id="accountTheory"> GMAS 理论组合</label>
+            <span id="accountStatus" role="status" class="text-xs text-gray-500"></span>
+          </div>`);
+        document.getElementById('accountEra').onchange = loadReturnsOverview;
+        document.getElementById('accountTheory').onchange = () => buildReturnsChart(currentPeriod);
+      }
+      const era = document.getElementById('accountEra').value;
+      const status = document.getElementById('accountStatus');
+      const section = document.getElementById('section-returns');
+      section.classList.add('returns-pending');
+      ++monthlyRequest;
+      status.textContent = '正在读取…';
+      const data = await apiGet('/api/returns-overview' + (era==='all' ? '' : '?era='+era));
+      if (accountRequest !== token) return;
+      if (!reliableReturns(data)) {
+        returnsOverview = null;
+        window.__monthlyReturnsData = null;
+        document.getElementById('accountTheory').disabled = true;
+        status.textContent = era==='gmas' && data?.not_started===true && data.boundary ?
+          'GMAS 实盘尚未开始 · 预计启用日期 '+data.boundary : '数据待核实 · 暂不展示本期收益。';
         return;
       }
+      section.classList.remove('returns-pending');
       returnsOverview = data;
+      status.textContent = (data?.boundary ? '分界日 '+data.boundary+' · ' : '') +
+        (data?.cards?.since ? (data.since_date || '')+' 至 '+data.data_as_of+' · 无风险利率 '+(era==='gmas'?'IRX':'DGS1')+' · 日末现金流 · MWRR 为区间收益（未年化） · 旧证券 TWR '+formatPct(data.legacy_security) :
+          (data?.reason ? '缺少有效估值或期初资金' : '本时期暂无有效数据'));
+      document.getElementById('accountTheory').disabled = !data?.chart?.since?.theory?.some(v=>v!=null);
+      renderMonthlyHeatmap(null);
+      window.__monthlyReturnsData = null;
+      loadMonthlyReturns(era);
+
       var rk = periodToRiskKey(currentPeriod);
       updateReturnsCards(data.cards || {});
       updateRiskMetricsTexts(selectedRiskMetrics(data.risk_metrics ? data.risk_metrics[rk] : null, rk, data.risk_free_rate_pct), data.risk_free_rate_pct);
@@ -343,8 +409,9 @@
       }
       updateGlobalStatusBar({ priceFetchedAt: data.price_fetched_at, dataAsOf: data.data_as_of });
       updateAthBadge(data);
-      loadMonthlyReturns();
+
       scheduleReturnsChartWork(function() {
+        if (accountRequest !== token) return;
         buildReturnsChart(currentPeriod);
         updateRiskMetricsCharts(data.risk_metrics ? data.risk_metrics[rk] : null);
         renderStrategyDriver(data.strategy_driver);
@@ -408,6 +475,11 @@
       if (detailPanel) { detailPanel.classList.add('hidden'); detailPanel.innerHTML = ''; }
       _driverData = sd;
       _driverActiveKey = null;
+      if (chartStrategyDriver) { chartStrategyDriver.destroy(); chartStrategyDriver = null; }
+      const heading = document.querySelector('#strategyDriverBlock h3');
+      if (heading) heading.textContent = '时期盈亏归因';
+      const note = document.querySelector('#strategyDriverBlock p');
+      if (note) note.textContent = '各类盈亏占各类盈亏绝对值之和的比例。留仓按期初估值，卖出按持仓比例分摊，佣金计入成交类型。';
       if (!sd || !ctx || typeof Chart === 'undefined') {
         if (labelsEl) labelsEl.innerHTML = '<p class="text-xs" style="color:var(--benchmark-gray);">暂无数据</p>';
         return;
@@ -421,6 +493,11 @@
         chartLabels.push('其他/差异');
         chartVals.push(Math.abs(sd.other_pct));
         chartColors.push('#8A9199');
+      }
+      if (sd.rebalance_pct) {
+        chartLabels.push('再平衡');
+        chartVals.push(Math.abs(sd.rebalance_pct));
+        chartColors.push('#2563eb');
       }
       var total = chartVals.reduce(function(a, b) { return a + b; }, 0) || 1;
 
@@ -445,6 +522,8 @@
         if (sd.other_pct && Math.abs(sd.other_pct) >= 0.01) {
           items.push({key: 'other', name: '其他/差异', val: sd.other_pct, pnl: null, color: '#8A9199', clickable: false});
         }
+        if (sd.rebalance_pct) items.push({key:'rebalance',name:'再平衡',val:sd.rebalance_pct,color:'#2563eb'});
+        items.forEach(it=>it.clickable=false);
         var cols = items.length <= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4';
         labelsEl.innerHTML = '<div class="grid grid-cols-1 '+cols+' gap-3">' + items.map(function(it) {
           var vc = it.val >= 0 ? '#0d9488' : '#dc2626';

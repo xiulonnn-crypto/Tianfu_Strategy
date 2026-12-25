@@ -37,14 +37,14 @@ def test_sanitize_trades_keeps_price_strips_shares_commission():
         assert row[key] is None, f"{key} should be nullified for cloud JSON"
 
 
-def test_sanitize_asset_analysis_keeps_avg_cost_strips_shares():
-    """云端 asset-analysis 保留均价/现价，剔除总股数。"""
+def test_sanitize_asset_analysis_hides_avg_cost_strips_shares():
+    """云端 asset-analysis 保留现价、隐藏均价，剔除总股数。"""
     raw = {
-        "metrics": {"avg_cost": 250.12, "current_price": 291.05, "total_shares": 120},
+        "metrics": {"avg_cost": 250.12, "yoc_pct": 16.36, "max_drawdown_pct": -6, "current_price": 291.05, "total_shares": 120},
         "trade_attribution": [{"shares": 10, "pnl": 500, "buy_price": 240.0}],
     }
     out = sanitize("asset-analysis-QQQM.json", raw)
-    assert out["metrics"]["avg_cost"] == 250.12
+    assert not {"avg_cost", "yoc_pct", "max_drawdown_pct"} & out["metrics"].keys()
     assert out["metrics"]["current_price"] == 291.05
     assert out["metrics"]["total_shares"] is None
     assert out["trade_attribution"][0]["shares"] is None
@@ -74,10 +74,9 @@ def test_index_html_trade_table_cloud_hides_shares_commission():
 
 
 def test_cloud_allocation_chart_uses_public_pct_when_amounts_are_sanitized():
-    """allocation.json 在云端移除金额后，图表始终使用公开占比绘制。"""
+    """allocation.json 在云端移除金额后，环图仍须使用公开占比绘制。"""
     bundle = MAIN_JS.read_text(encoding="utf-8")
-    assert "var hasAmounts = !window.__isCloudMode && total > 0;" in bundle
-    assert "type: signed ? 'bar' : 'doughnut'" in bundle
+    assert "var hasAmounts = total > 0;" in bundle
     assert "return hasAmounts ? (r.amount / total * 100) : Number(r.pct || 0);" in bundle
 
 

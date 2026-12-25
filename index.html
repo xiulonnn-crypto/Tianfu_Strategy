@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234a3d7c'/%3E%3Cpath d='M5 22L13 14L18 18L27 8' fill='none' stroke='%23ffe298' stroke-width='3'/%3E%3C/svg%3E">
-  <title>天府计划助手</title>
+  <title>天府 v2.0 GMAS</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js CDN -->
@@ -242,6 +241,7 @@
       /* --- Footer above tab bar --- */
       footer { margin-bottom: 0; padding-bottom: 0.5rem; }
     }
+
     .gm{color:#30294c;font-size:14px;line-height:1.8;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
     .gm article,.gm details{background:white;border:1px solid #e4e0ee;border-radius:15px;padding:16px;margin:12px 0}
     .gm .hero{background:linear-gradient(115deg,#36295e,#584889);color:white;border:0;padding:22px}
@@ -260,18 +260,12 @@
     .gm .gold{color:#ffe298}
     .gm .note{color:#735419;background:#fff7df;border-radius:8px;padding:9px;margin:8px 0}
     .gm label{display:block;margin:6px 0}
-
-    .model-status {background:linear-gradient(115deg,#36295e,#584889);color:white;border-radius:16px;padding:20px;margin-bottom:20px}
-    .model-status a {color:#ffe298;text-decoration:underline}
-    .model-status p {font-size:14px;line-height:1.7;margin-top:6px}
-    .section-content .grid > * { min-width:0 }
-    #reviewLivePanel > .flex { flex-wrap:wrap }
   </style>
 </head>
 <body class="min-h-screen">
   <header class="py-5 px-6 shadow-sm" style="background: var(--deep-purple); color: #fff;">
     <div class="container-main flex items-center justify-between">
-      <h1 class="text-xl font-semibold"><i class="fas fa-chart-line mr-2" style="color: var(--champagne-gold);"></i>天府计划助手</h1>
+      <h1 class="text-xl font-semibold"><i class="fas fa-chart-line mr-2" style="color: var(--champagne-gold);"></i>天府 v2.0 GMAS</h1>
       <nav class="flex gap-1" id="mainNav">
         <button type="button" class="nav-btn px-4 py-2 rounded transition" style="color: rgba(255,255,255,0.9); background: rgba(255,255,255,0.2);" data-section="returns" onclick="if(window.__navClick)window.__navClick('returns')">收益概览</button>
         <button type="button" class="nav-btn px-4 py-2 rounded transition hover:bg-white/10" style="color: rgba(255,255,255,0.85);" data-section="allocation" onclick="if(window.__navClick)window.__navClick('allocation')">资产配置</button>
@@ -292,20 +286,25 @@
 
   <main class="container-main px-4 py-8">
     <!-- ========== 1. 收益概览（Vanguard 布局：卡片 → 时间筛选 → 走势图）========== -->
-    <section id="section-returns" class="section-content">
+    <style>
+        .returns-pending #returnsCards, .returns-pending #returnsCards ~ *,
+        .returns-pending #returnsAthBadge, .returns-pending #chartCompareToggles { display:none !important; }
+        .returns-pending #accountStatus { color:#854d0e; background:#fffbeb; padding:10px 14px; border-radius:10px; font-size:14px; }
+      </style>
+      <section id="section-returns" class="section-content returns-pending">
       <h2 class="text-lg font-semibold mb-4 flex flex-wrap items-center gap-x-3 gap-y-1" style="color: var(--deep-purple);">
         <span>收益概览</span>
         <span class="inline-flex flex-wrap gap-1" id="chartCompareToggles">
           <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="bench" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">60/25/15 基准</button>
           <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="qqq" style="background:var(--deep-purple);color:#fff;">QQQ 基准</button>
-          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="dca" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">等额定投</button>
+          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="dca" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">同现金流定投</button>
         </span>
         <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')" title="指标口径说明"><i class="fas fa-circle-info"></i> 口径说明</button>
         <span id="returnsAthBadge" class="ath-badge" style="display:none;"></span>
       </h2>
       <div class="rounded-xl p-4 mb-6" style="background: rgba(74,61,124,0.04); border-left: 3px solid var(--deep-purple);">
-        <p class="text-sm font-medium">实盘收益 · 天府 v1.3.1</p>
-        <p class="text-xs mt-1 text-slate-600">时间加权收益率（TWR）排除出入金影响。切换周期和基准可对比收益与回撤。GMAS 模拟结果单独展示。</p>
+        <p class="text-sm" style="color: #2d2a3e;">全账户收益包含证券和现金。<strong>时间加权收益率（TWR）</strong>反映扣除外部出入金影响后的表现。</p>
+        <p class="text-xs mt-1" style="color: var(--benchmark-gray);">切换时期后，期初持仓和现金沿用前一日收盘余额。买卖和佣金计入净值。</p>
       </div>
       <!-- 5 张收益卡片 -->
       <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8" id="returnsCards" title="时间加权收益率（TWR），排除出入金影响，与走势图口径一致">
@@ -387,7 +386,7 @@
       <div class="rounded-xl p-6 shadow-sm" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
         <div class="flex flex-wrap items-center gap-2 mb-3">
           <button type="button" class="heat-cmp-btn px-2 py-1 rounded text-xs" data-mode="all" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">热力图全部对比</button>
-          <span id="dcaExplainNote" class="hidden text-xs ml-2" style="color:var(--benchmark-gray);">等额定投：按每年计划投入总额（月投基数×12 + 年度投弹总额）均摊到各年交易日，买入 60% QQQ + 25% BRK.B + 15% IAU 的季度再平衡基准</span>
+          <span id="dcaExplainNote" class="hidden text-xs ml-2" style="color:var(--benchmark-gray);">同现金流定投按账户外部出入金模拟，区别于旧年度计划。</span>
         </div>
         <div class="h-80 relative">
           <canvas id="chartReturns"></canvas>
@@ -423,41 +422,7 @@
 
     <!-- ========== 2. 资产配置 ========== -->
     <section id="section-allocation" class="section-content hidden">
-      <h2 class="text-lg font-semibold mb-6 flex flex-wrap items-center gap-x-3 gap-y-1" style="color: var(--deep-purple);">
-        <span>资产配置</span>
-        <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')"><i class="fas fa-circle-info"></i> 口径说明</button>
-        <span id="allocationDataAsOf" class="text-sm font-normal" style="color: var(--benchmark-gray);"></span>
-      </h2>
-      <div id="allocWarningBanner" class="hidden mb-4 p-3 rounded-xl text-sm font-medium" style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;"></div>
-      <!-- 双饼图：左右并排 -->
-      <div class="grid grid-cols-2 gap-3 mb-6">
-        <div class="rounded-xl shadow-sm p-2 sm:p-4 flex flex-col items-center" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="text-xs mb-1" style="color: var(--benchmark-gray);">总资产分配（含现金）</div>
-          <div class="w-28 h-28 sm:w-48 sm:h-48"><canvas id="chartAllocation"></canvas></div>
-        </div>
-        <div class="rounded-xl shadow-sm p-2 sm:p-4 flex flex-col items-center" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="text-xs mb-1" style="color: var(--deep-purple); font-weight: 600;">风险资产比例（目标 6:2.5:1.5）</div>
-          <div class="w-28 h-28 sm:w-48 sm:h-48"><canvas id="chartRiskAllocation"></canvas></div>
-        </div>
-      </div>
-      <!-- 持仓明细表 -->
-      <div class="overflow-x-auto rounded-xl shadow-sm mb-6" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <table class="w-full text-sm">
-            <thead style="background: var(--light-purple-bg);">
-              <tr>
-                <th class="text-left p-3">标的代码</th>
-                <th class="text-right p-3 col-shares">持仓股数</th>
-                <th class="text-right p-3 col-avg">均价</th>
-                <th class="text-right p-3">最新价</th>
-                <th class="text-right p-3 col-amount">持仓金额(USD)</th>
-                <th class="text-right p-3">盈亏(%)</th>
-              <th class="text-right p-3" style="min-width:140px;">比例 vs 目标</th>
-              </tr>
-            </thead>
-            <tbody id="allocationTableBody"><tr><td colspan="7" class="p-3 text-center" style="color: var(--benchmark-gray);">暂无持仓</td></tr></tbody>
-          </table>
-        </div>
-      <!-- 单标的盈亏归因分析面板 -->
+      <div class="gm" id="gm-allocation" aria-live="polite">加载中…</div>
       <div id="assetAnalysisPanel" class="hidden mt-6 transition-all" style="overflow:hidden;">
         <div class="rounded-xl shadow-sm p-6" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
           <div class="flex justify-between items-center mb-4">
@@ -495,11 +460,17 @@
       </div>
       <div id="toastRefresh" class="hidden mb-3 px-3 py-2 rounded text-sm"></div>
       <!-- 交易汇总统计 -->
+      <label class="flex items-center gap-2 mb-3 text-sm">账本时期
+        <select id="tradeEra" class="rounded border p-1">
+          <option value="all">全部</option><option value="v131">v1.3.1 时期</option><option value="gmas">v2.0 GMAS 时期</option>
+        </select>
+        <span id="tradeCount" class="text-xs"></span>
+      </label>
       <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4" id="tradeSummaryBar">
         <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">总入金</div><div class="text-lg font-bold mt-1" id="sumInflow" style="color:var(--deep-purple);">--</div></div>
         <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">总出金</div><div class="text-lg font-bold mt-1" id="sumOutflow" style="color:#dc2626;">--</div></div>
         <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">总佣金</div><div class="text-lg font-bold mt-1" id="sumCommission" style="color:#2d2a3e;">--</div></div>
-        <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">资金利用率</div><div class="text-lg font-bold mt-1" id="sumCashUtil" style="color:var(--champagne-gold);">--</div><div class="text-xs mt-0.5" style="color:rgba(138,145,153,0.7);font-style:italic;">(1 - BOXX/总资产) × 100%</div></div>
+        <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">资金利用率</div><div class="text-lg font-bold mt-1" id="sumCashUtil" style="color:var(--champagne-gold);">--</div><div class="text-xs mt-0.5" style="color:rgba(138,145,153,0.7);font-style:italic;">期末非 BOXX 证券市值 / 含现金净值</div></div>
         <div class="rounded-xl p-3 flex items-center justify-center gap-1" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">
           <button type="button" class="sum-period-btn px-2 py-1 rounded text-xs" data-period="all" style="background:var(--deep-purple);color:#fff;">全部</button>
           <button type="button" class="sum-period-btn px-2 py-1 rounded text-xs" data-period="year" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本年</button>
@@ -556,6 +527,7 @@
               <div id="tradeFilterTypeGroup" class="flex gap-1 flex-wrap">
                 <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="__all__" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">全部</button>
                 <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="定投" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">定投</button>
+                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="再平衡" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">再平衡</button>
                 <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="投弹" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">投弹</button>
                 <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="投机" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">投机</button>
                 <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="现金管理" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">现金管理</button>
@@ -593,101 +565,8 @@
 
     <!-- ========== 4. 天府 v1.3.1 决策中心 ========== -->
     <section id="section-signals" class="section-content hidden">
-      <aside class="model-status">
-        <strong>GMAS 未启用</strong>
-        <p>当前信号来自天府 v1.3.1。GMAS 仅提供历史模拟，尚无正式档位或调仓指令。</p>
-        <p><a href="#review/family">查看 GMAS 家庭稳健版回测 →</a></p>
-      </aside>
-      <!-- 顶部预警 banner（下行强补）-->
-      <div id="alertBanner" class="hidden mb-4 p-3 rounded-xl text-sm font-medium" style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;"></div>
-
-      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h2 class="text-lg font-semibold flex flex-wrap items-center gap-x-3 gap-y-1" style="color: var(--deep-purple);">
-          <span>天府 v1.3.1 决策中心</span>
-          <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')"><i class="fas fa-circle-info"></i> 口径说明</button>
-        </h2>
-        <div class="text-xs" style="color: var(--benchmark-gray);">v<span id="sigVersion">-</span> · 更新于 <span id="sigUpdated">-</span></div>
-      </div>
-
-      <!-- 一句话决策 -->
-      <div id="decisionSummary"><span class="ds-label">综合研判</span>加载中…</div>
-
-      <!-- ===== 指标区（全宽） ===== -->
-      <div class="zone-group">
-        <div class="zone-title zone-c-purple"><i class="fas fa-chart-line"></i> 指标区</div>
-        <div class="zone-inner-label">大盘现状</div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4" id="marketOverviewList"></div>
-        <div class="zone-inner-label">分位数引擎</div>
-        <div id="quantilePanel" class="mb-4"></div>
-        <div class="zone-inner-label">风险预算</div>
-        <div class="p-4 rounded-lg mb-0" id="riskBudgetBlock" style="background:var(--light-purple-bg);"></div>
-      </div>
-
-      <!-- ===== 三列横排：投弹区 / 定投区 / 风控区 ===== -->
-      <div class="zone-row-3">
-
-        <!-- 投弹区 -->
-        <div class="zone-group">
-          <div class="zone-title zone-c-red"><i class="fas fa-crosshairs"></i> 投弹区</div>
-          <div class="zone-inner-label">触发预警</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4" id="triggerCards"></div>
-          <div class="zone-inner-label">备弹池健康度</div>
-          <div class="mb-4" id="toundanCashflowBlock">
-            <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm mb-3">
-              <div><span style="color: var(--benchmark-gray);">备弹池余额<span class="info-tip review-card-tip" style="margin-left:3px;"><i class="fas fa-circle-question" style="font-size:11px;"></i><span class="info-tip-text">统计口径：总净入金 − 定投净买入 − 投弹净买入。采用现金流恒等式，与 BOXX 市值无关，入金登记后立即反映。代表当前可随时调配的子弹余量（现金形态）。</span></span></span><div class="font-bold text-lg" id="reservePoolValue" style="color: var(--deep-purple);">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">已投弹总额<span class="info-tip review-card-tip" style="margin-left:3px;"><i class="fas fa-circle-question" style="font-size:11px;"></i><span class="info-tip-text">统计口径：所有「投弹」类型交易的净买入成本之和（买入 × 价格 − 卖出 × 价格）。已投出的子弹转为持仓形态，仍属投弹池范畴，不从总规模中扣除。</span></span></span><div class="font-bold text-lg" id="totalToundanUsed" style="color: #2d2a3e;">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">投弹池规模<span class="info-tip review-card-tip" style="margin-left:3px;"><i class="fas fa-circle-question" style="font-size:11px;"></i><span class="info-tip-text">统计口径：总净入金 − 定投净买入，即专供投弹通道的全部资金规模（= 备弹池余额 + 已投弹总额）。同时作为风险预算公式 T = 投弹池规模 × K 的分母（year_max_reserve）。</span></span></span><div class="font-bold text-lg" id="totalInjected" style="color: #2d2a3e;">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">最大可投弹次数<span class="info-tip review-card-tip" style="margin-left:3px;"><i class="fas fa-circle-question" style="font-size:11px;"></i><span class="info-tip-text">统计口径：（备弹池余额 − 本月定投倍投预留）÷ 单次风险预算 T（向下取整）。T = 投弹池规模 × min(K, 12%)，K 由 VIX 分位数与市场情绪驱动（0.05~0.12）。反映扣除已承诺月投后的最大触发次数。</span></span></span><div class="font-bold text-lg" id="maxToundanTimes" style="color: var(--champagne-gold);">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">备弹 / 总资产<span class="info-tip review-card-tip" style="margin-left:3px;"><i class="fas fa-circle-question" style="font-size:11px;"></i><span class="info-tip-text">统计口径：（备弹池余额 − 本月定投倍投预留）÷ 当前持仓总市值 × 100%。衡量扣除已承诺月投后可用于投弹的储备比重。< 10% 红色预警，10%~20% 黄色警示，≥ 20% 健康（深紫色）。</span></span></span><div class="font-bold text-lg" id="reserveHealthPct" style="color: #2d2a3e;">--</div></div>
-            </div>
-            <div class="w-full rounded-full h-3 mb-2" style="background: rgba(74,61,124,0.1);"><div id="reserveBar" class="h-3 rounded-full transition-all" style="width:0;background:var(--deep-purple);"></div></div>
-            <div id="reserveWarning" class="hidden text-sm font-medium mt-2" style="color: #dc2626;"></div>
-          </div>
-          <div class="zone-inner-label" id="toundanEstimateToggle" style="cursor:pointer;user-select:none;"><i class="fas fa-chevron-right" id="toundanEstimateChevron" style="font-size:10px;margin-right:5px;transition:transform 0.2s;"></i>投弹预估</div>
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="toundanList" style="display:none;"></div>
-        </div>
-
-        <!-- 定投区 -->
-        <div class="zone-group">
-          <div class="zone-title zone-c-teal"><i class="fas fa-calendar-check"></i> 定投区</div>
-          <div class="zone-inner-label">月投信号仪表盘</div>
-          <div class="p-4 rounded-lg mb-4" id="monthlyDashboard" style="background:var(--light-purple-bg);"></div>
-          <div class="zone-inner-label">下次定投</div>
-          <div class="p-4 rounded-lg" id="nextDingtouBlock" style="background:var(--light-purple-bg);"></div>
-        </div>
-
-        <!-- 风控区 -->
-        <div class="zone-group">
-          <div class="zone-title zone-c-gold"><i class="fas fa-shield-halved"></i> 风控区</div>
-          <div class="zone-inner-label">仓位风控</div>
-          <div class="p-4 rounded-lg mb-4" id="positionControlBlock" style="background:var(--light-purple-bg);"></div>
-          <div class="zone-inner-label">Put 保险</div>
-          <div class="p-4 rounded-lg" id="insuranceBlock" style="background:var(--light-purple-bg);"></div>
-        </div>
-
-      </div>
-
-      <!-- 信号历史时间线 -->
-      <div class="zone-group mt-6">
-        <div class="zone-title zone-c-purple"><i class="fas fa-timeline"></i> 信号历史时间线</div>
-        <p class="text-xs mb-3" style="color:var(--benchmark-gray);">事件按策略逻辑回溯重放：月投（每月最后一个交易日，对齐实际执行；对比<b>信号推荐倍率</b>与<b>实际执行倍率</b>＝当月定投<b>净投入值</b>（买入−卖出）÷月投基准）与投弹执行对比：<b>投弹事件锚定你的实际投弹订单日</b>（你的投弹为自主择时，不按固定阈值回放），并标注<b>档位</b>（IAU 标的→IAU；QQQM 等：当日 VIX>50→M3、单日跌幅≤-2% 急跌→M1、其余高 VIX/一般→M2）。同日对比<b>策略当日推荐预算 K%</b>（信号建议比例：M1/IAU 档固定 5%、M2/M3 档按 RR 风险预算 10%+，不再「全是 10%」）与<b>实际投入占比</b>，二者统一以<b>年度投弹总额 year_max_reserve（＝总净入金 − 定投净买入，决策中心同口径）</b>为分母，同基准可比。执行差距在 1 个百分点内显示「持平」。图表为<b>双轴时间线</b>：左轴月投信号倍率 M（每月月末折线，限幅 0.25~2.0x），右轴<b>投弹推荐 K%</b>（实际投弹日红色散点）；时间线起点对齐第一个信号。信号、实际两侧均标注<b>金额</b>；金额与实际执行仅本地模式可见，云端脱敏。</p>
-        <div class="rounded-xl p-4 mb-4" style="background:var(--light-purple-bg);box-shadow:0 2px 12px rgba(74,61,124,0.06);">
-          <div class="text-xs font-semibold mb-2" style="color:var(--deep-purple);"><i class="fas fa-square-root-variable mr-1"></i>月投合成信号 S 计算公式</div>
-          <div class="text-sm" style="color:#2d2a3e;line-height:2.1;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
-            S = 0.20·(1−PE<sub>10y</sub>) + 0.15·(1−PE<sub>3y</sub>) + 0.45·VIX<sub>3y</sub> + 0.10·(1−EMA200<sub>偏离</sub>) + 0.10·(1−EMA20<sub>偏离</sub>)
-            <br>M = clip( 1 + 2·(S − S<sub>median</sub>),&nbsp; 0.25,&nbsp; 2.0 )
-          </div>
-          <p class="text-xs mt-2" style="color:var(--benchmark-gray);line-height:1.7;">各分量均为 0~1 分位数。VIX 分位直接取（恐慌越高 → S 越大 → 越利于加仓）；PE 估值与 EMA 偏离取 <b>1−分位</b>（越高位 → 贡献越低）。<b>S 越大越偏恐惧、利于加仓；越小越偏贪婪、谨慎加仓</b>。M 为月投倍率，由 S 相对滚动 36 月中位数 S<sub>median</sub> 偏离放大，限幅 [0.25, 2.0]。</p>
-        </div>
-        <div class="rounded-xl p-4 mb-4" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">
-          <div class="h-56 relative">
-            <canvas id="chartSignalHistory"></canvas>
-            <div id="chartSignalHistoryPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color:var(--benchmark-gray);">加载中…</div>
-          </div>
-        </div>
-        <div id="signalTimelineList"></div>
-      </div>
-    </section>
+      <div class="gm" id="gm-signals" aria-live="polite">加载中…</div>
+      </section>
 
     <!-- ========== 7. 策略复盘 ========== -->
     <section id="section-review" class="section-content hidden">
@@ -697,15 +576,11 @@
       </h2>
       <div class="flex flex-wrap gap-2 mb-4 border-b" style="border-color: rgba(74,61,124,0.12);">
         <button type="button" class="review-main-tab tab-active px-4 py-2 text-sm font-medium" data-review-main="live" style="color: var(--deep-purple);">实盘复盘</button>
-        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="backtest">v1.3.1 历史回测</button>
-        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="family">GMAS 模拟回测</button>
+        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="backtest">历史回测</button>
         <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="stress">前瞻压测</button>
+        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="archive">v1.3.1 归档</button>
       </div>
 
-      <div id="reviewFamilyPanel" class="hidden">
-        <div class="model-status"><strong>GMAS · 历史模拟</strong><p>GMAS 未启用。以下资金、权重与交易均为模拟结果，与实盘账户无关。</p></div>
-        <div id="gmFamily"></div>
-      </div>
       <div id="reviewLivePanel">
         <div class="flex gap-2 mb-6">
           <button type="button" class="review-period-btn px-3 py-1 rounded text-xs" data-rp="1m" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本月</button>
@@ -910,7 +785,7 @@
         </div>
         <div class="mb-4">
           <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">标的</label>
-          <input type="text" name="symbol" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="如 QQQM, BRK.B" />
+          <input type="text" name="symbol" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="如 QLD, QQQM, BRK.B" />
         </div>
         <div class="mb-4">
           <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">操作</label>
@@ -925,7 +800,7 @@
         </div>
         <div class="mb-4">
           <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">股数</label>
-          <input type="number" name="shares" step="0.0001" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" />
+          <input type="number" name="shares" step="any" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" />
         </div>
         <div class="mb-4">
           <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">佣金 (USD)</label>
@@ -935,12 +810,22 @@
           <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">类型</label>
           <select name="type" class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);">
             <option value="定投">定投</option>
+            <option value="再平衡">再平衡</option>
             <option value="投弹">投弹</option>
             <option value="投机">投机</option>
             <option value="现金管理">现金管理</option>
             <option value="合股拆股" disabled class="text-slate-400">合股拆股（仅「同步分红/拆股」生成）</option>
           </select>
         </div>
+        <fieldset class="grid gap-2 mb-4 text-sm">
+          <legend class="mb-1">调仓关联（选填）</legend>
+          <label>信号月 <input name="signal_month" type="month" class="rounded p-1 border"></label>
+          <input name="batch_id" maxlength="128" placeholder="批次 ID" aria-label="批次 ID" class="rounded p-2 border">
+          <select name="rebalance_reason" aria-label="调仓原因" class="rounded p-2 border">
+            <option value="">未指定原因</option><option value="initial_transition">首次切换</option>
+            <option value="gear_change">换挡</option><option value="drift">漂移越界</option><option value="cash_fill">入金填坑（定投买入）</option>
+          </select>
+        </fieldset>
         <div class="flex justify-end gap-2">
           <button type="button" id="cancelTrade" class="px-4 py-2 rounded transition" style="background: var(--light-purple-bg); color: var(--deep-purple);" onclick="if(window.__closeModal)window.__closeModal('modalTrade')">取消</button>
           <button type="submit" class="px-4 py-2 rounded text-white transition" style="background: var(--deep-purple);">提交</button>
@@ -951,9 +836,9 @@
 
   <!-- 弹窗：智能粘贴 -->
   <div id="modalSmartPaste" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" aria-hidden="true">
-    <div class="w-full max-w-lg mx-4 p-6 rounded-xl shadow-xl" style="background: #fff;">
+    <div class="w-full max-w-lg mx-4 p-6 rounded-xl shadow-xl max-h-[90vh] overflow-y-auto" style="background: #fff;">
       <h3 class="text-lg font-semibold mb-4" style="color: var(--deep-purple);">智能粘贴交易</h3>
-      <p class="text-xs mb-2" style="color: var(--benchmark-gray);">粘贴券商确认邮件或交易记录文本，系统将自动解析日期、标的、操作、价格和股数。</p>
+      <p class="text-xs mb-2" style="color: var(--benchmark-gray);">粘贴券商确认邮件或交易记录文本，每行一笔。可追加「再平衡 佣金 0.35 批次 B01 信号月 2026-12 换挡」，请核对后提交。</p>
       <textarea id="smartPasteText" rows="6" class="w-full rounded px-3 py-2 text-sm mb-3" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="示例：2026-03-09 买入 QQQM 241.78 24股&#10;2026-03-03 Buy IAU $95.35 12 shares"></textarea>
       <div id="smartPasteResult" class="mb-3 text-sm"></div>
       <div id="smartPasteCashWarn" class="hidden mb-3 p-2 rounded text-xs" style="background:#fffbeb;border:1px solid #fbbf24;color:#92400e;"></div>
@@ -996,7 +881,7 @@
   </nav>
 
   <footer class="container-main px-4 py-6 text-center text-sm mt-10 border-t" style="color: var(--benchmark-gray); border-color: rgba(74,61,124,0.12);">
-    天府计划助手 · 数据来自交易历史与 Yahoo Finance · 仅供参考
+    天府 v2.0 GMAS · 数据来自交易历史与 Yahoo Finance · 仅供参考
   </footer>
 
   <script>
@@ -1154,7 +1039,7 @@
       // ========== URL Hash 路由：每 tab 对应 #xxx，刷新/分享/前进后退均可保持在原 tab ==========
       window.__routeSections = ['returns', 'allocation', 'history', 'signals', 'review'];
       window.__routeHistorySubs = ['fund', 'trades'];
-      window.__routeReviewSubs = ['live', 'backtest', 'stress', 'family'];
+      window.__routeReviewSubs = ['live', 'backtest', 'stress', 'archive'];
       window.__parseHash = function(hash) {
         var h = (hash || '').replace(/^#\/?/, '');
         if (!h) return { section: 'returns' };
@@ -1209,7 +1094,7 @@
       if (tbTrades) tbTrades.innerHTML = '<tr><td colspan="8" class="p-3 text-center text-slate-500">加载中…</td></tr>';
     })();
   </script>
-  <script type="module" src="js/main.js?v=site-a1"></script>
+  <script type="module" src="js/main.js"></script>
 
   <!-- ========== 运行说明 ========== -->
   <!--
@@ -1218,7 +1103,7 @@
   2. 启动后端：python server.py（默认 http://localhost:1001）
   3. 浏览器访问：http://localhost:1001 或 直接打开本 HTML 文件（会自动请求 localhost:1001 接口）
 
-  数据说明：收益概览采用资金加权收益率（MWRR），反映实际出入金择时影响；资产配置同上；模型信号仅展示下次定投与投弹预估。
+  数据说明：收益概览采用资金加权收益率（MWRR），反映实际出入金择时影响；资产配置同上；模型信号以 GMAS 正式月末定档为准。
 
   核心交互：切换收益时间维度、隐藏/显示资产列、添加入出金与交易后会自动刷新收益与配置。
   -->

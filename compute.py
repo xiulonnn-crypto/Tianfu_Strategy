@@ -1,316 +1,212 @@
-# -*- coding: utf-8 -*-
-"""
-预计算脚本：复用 server.py 的全部业务逻辑，通过 Flask test client
-调用所有 GET 端点，将 JSON 响应保存为静态文件供 GitHub Pages 使用。
-输出前自动脱敏，剔除金额/股数/成本等敏感字段。
-
-用法：python3 compute.py
-输出：data/computed/*.json
-"""
-
-import copy
+"""Publish one validated batch from an isolated temporary ledger copy."""
 import json
+import os
 import sys
+import shutil
+from engines.cloud_inputs import restore, digest
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from contextlib import contextmanager
 
-from server import app
+import server
+from engines.gmas_live import read, write, LOCK, calendar, cuts
+from engines.gmas_public import sanitize, project, TRADE
+from engines.gmas_routes import routes
+from engines.public_gate import asset_symbols as _asset_analysis_symbols, check_bytes, verify
 
-OUTPUT_DIR = Path(__file__).resolve().parent / "data" / "computed"
-
-
-# --------------- 脱敏 ---------------
-
-def _nullify(d, keys):
-    """将 dict d 中指定 keys 的值置为 None。"""
-    for k in keys:
-        if k in d:
-            d[k] = None
+app = server.app
+OUTPUT_DIR = Path(__file__).resolve().parent/'data'/'computed'
 
 
 def _sanitize_trades(data):
-    """云端交易明细：保留日期/标的/操作/类型/成交价，剔除股数、佣金等敏感字段。"""
-    for row in data:
-        _nullify(row, ("shares", "commission", "amount", "gross_dividend_usd"))
-    return data
+    return project(data,[TRADE])
 
 
-def _sanitize_fund_records(data):
-    for row in data:
-        _nullify(row, ("amount",))
-    return data
-
-
-def _sanitize_allocation(data):
-    if isinstance(data, list):
-        for row in data:
-            _nullify(row, ("amount", "shares"))
-        return data
-    _nullify(data, ("total_value", "risk_total"))
-    for row in data.get("rows", []):
-        _nullify(row, ("amount", "shares"))
-    return data
-
-
-def _sanitize_returns_overview(data):
-    for card in data.get("cards", {}).values():
-        _nullify(card, ("usd",))
-    for period_chart in data.get("chart", {}).values():
-        for marker in period_chart.get("buy_markers", []):
-            _nullify(marker, ("price_shares",))
-    sd = data.get("strategy_driver")
-    if sd:
-        _nullify(sd, ("dingtou_total_pnl", "toundan_total_pnl",
-                       "cash_total_pnl", "v_end"))
-        for detail_key in ("dingtou_details", "toundan_details", "cash_details"):
-            for row in sd.get(detail_key, []):
-                _nullify(row, ("buy_price", "current_price", "shares", "pnl"))
-    return data
-
-
-def _sanitize_signals(data):
-    _nullify(data, ("reserve_pool", "total_toundan_used", "total_injected"))
-    ms = data.get("monthly_signal")
-    if ms:
-        _nullify(ms, ("monthly_amount", "double_up_amount", "total_invest"))
-    nd = data.get("next_dingtou")
-    if nd:
-        _nullify(nd, ("total_usd",))
-        for alloc in nd.get("allocation", []):
-            _nullify(alloc, ("amount", "shares"))
-    rb = data.get("risk_budget")
-    if rb:
-        _nullify(rb, ("T",))
-    for level_data in data.get("triggers", {}).values():
-        if isinstance(level_data, dict):
-            _nullify(level_data, ("T",))
-    for est in data.get("toundan_estimate", []):
-        _nullify(est, ("max_usd", "shares_to_buy", "order_text"))
-    ins = data.get("insurance")
-    if ins:
-        _nullify(ins, ("annual_budget", "annual_spent"))
-    pa = data.get("position_alerts")
-    if pa:
-        rf = pa.get("reserve_forecast")
-        if rf:
-            _nullify(rf, ("daily_burn_rate",))
-    return data
-
-
-def _sanitize_trade_summary(data):
-    _nullify(data, ("total_inflow", "total_outflow", "total_commission",
-                     "net_inflow"))
-    return data
-
-
-def _sanitize_stress_test(data):
-    st = data.get("stress")
-    if st:
-        _nullify(st, ("portfolio_value_before", "portfolio_value_after",
-                       "remaining_reserve", "total_cash_deployed"))
-        for detail in st.get("detail", []):
-            _nullify(detail, ("value_before", "value_after"))
-        for sim in st.get("toundan_simulation", []):
-            _nullify(sim, ("deployed_usd",))
-    return data
-
-
-def _sanitize_strategy_review(data):
-    settings = data.get("settings")
-    if settings:
-        _nullify(settings, ("MONTHLY_BASE_OVERRIDE",))
-    return data
-
-
-def _sanitize_asset_analysis(data):
-    metrics = data.get("metrics")
-    if metrics:
-        _nullify(metrics, ("total_shares",))
-    for row in data.get("trade_attribution", []):
-        _nullify(row, ("shares", "pnl"))
-    for bp in data.get("buy_points", []):
-        _nullify(bp, ("shares",))
-    for cs in data.get("cost_series", []):
-        _nullify(cs, ("vwac",))
-    return data
-
-
-def _sanitize_signal_history(data):
-    """信号历史保留分位数、投弹事件标记 bomb_event 与投弹信号 K%（bomb_signal_pct，来自公开行情，可公开）、
-    信号推荐倍率 signal_M；剥离一切金额与实际执行字段（反映真实投入/备弹规模，敏感）：
-    actual_M、actual_invest、actual_bomb_pct、monthly_amount、signal_amount、bomb_signal_amount、bomb_actual_amount。"""
-    _drop = ("actual_M", "actual_invest", "actual_bomb_pct",
-             "monthly_amount", "signal_amount", "bomb_signal_amount", "bomb_actual_amount")
-    if isinstance(data, dict) and isinstance(data.get("entries"), list):
-        for e in data["entries"]:
-            if isinstance(e, dict):
-                for k in _drop:
-                    e.pop(k, None)
-    return data
-
-
-_SANITIZERS = {
-    "trades.json": _sanitize_trades,
-    "fund-records.json": _sanitize_fund_records,
-    "allocation.json": _sanitize_allocation,
-    "returns-overview.json": _sanitize_returns_overview,
-    "signals.json": _sanitize_signals,
-    "stress-test.json": _sanitize_stress_test,
-    "signal-history.json": _sanitize_signal_history,
-}
-
-
-def sanitize(filename, data):
-    """返回脱敏后的数据副本。不匹配任何规则的文件原样返回。"""
-    data = copy.deepcopy(data)
-    fn = _SANITIZERS.get(filename)
-    if fn:
-        return fn(data)
-    if filename.startswith("trade-summary-"):
-        return _sanitize_trade_summary(data)
-    if filename.startswith("strategy-review-"):
-        return _sanitize_strategy_review(data)
-    if filename.startswith("asset-analysis-"):
-        return _sanitize_asset_analysis(data)
-    return data
-
-
-# --------------- 保存 ---------------
-
-def save(name, data):
-    sanitized = sanitize(name, data)
-    path = OUTPUT_DIR / name
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(sanitized, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"  ✓ {name}")
-
-
-def _asset_analysis_symbols(allocation):
-    """返回需要生成归因文件的真实证券标的，排除纯现金占位行。"""
-    rows = allocation.get("rows") if isinstance(allocation, dict) else allocation
-    if not isinstance(rows, list):
-        return []
-    return [
-        row.get("symbol", "") for row in rows
-        if row.get("symbol") and not row.get("is_pure_cash", False)
-    ]
-
-
-def main():
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    client = app.test_client()
-    errors = []
-
-    def get_json(path, filename):
-        try:
-            resp = client.get(path)
-            if resp.status_code == 200:
-                save(filename, resp.get_json())
-            else:
-                errors.append(f"{path} → HTTP {resp.status_code}")
-                print(f"  ✗ {path} → {resp.status_code}")
-        except Exception as e:
-            errors.append(f"{path} → {e}")
-            print(f"  ✗ {path} → {e}")
-
-    print("=== 预计算开始 ===")
-
-    # 预计算前先同步 Yahoo 分红/拆股到交易表（与本地「同步分红/拆股」一致）
+@contextmanager
+def isolated(directory, secrets=None):
+    names = ('TRADES_FILE','FUND_FILE','MODEL_STATE_FILE','SIGNAL_HISTORY_FILE',
+             'PRICE_CACHE_FILE','QUANTILE_CACHE_FILE')
+    original = {k:getattr(server,k) for k in (*names,'DATA_DIR')}
     try:
-        sync_resp = client.post("/api/corp-actions/sync", json={})
-        if sync_resp.status_code != 200:
-            print(f"  警告：/api/corp-actions/sync → HTTP {sync_resp.status_code}")
-        else:
-            try:
-                sj = sync_resp.get_json() or {}
-            except Exception:
-                sj = {}
-            ins = sj.get("inserted") or []
-            print(f"  公司行为同步：新增 {len(ins)} 条")
-    except Exception as ex:
-        print(f"  警告：公司行为同步失败：{ex}")
+        if secrets is not None:
+            restore(secrets, directory)
+        for name in names:
+            src = original[name]
+            dst = directory/src.name
+            if secrets is not None:
+                setattr(server,name,dst)
+                continue
+            if src.exists():
+                shutil.copyfile(src,dst)
+            elif name in names[:3]:
+                raise ValueError('missing input')
+            setattr(server,name,dst)
+        for filename in () if secrets is not None else ('gmas_signal_history.json', 'gmas_v131_archive.json'):
+            src = server.DATA_DIR/filename
+            if src.exists():
+                shutil.copyfile(src,directory/src.name)
+        server.DATA_DIR = directory
+        yield
+    finally:
+        for name,value in original.items():
+            setattr(server,name,value)
 
-    # 基础数据
-    print("[1/8] 基础数据...")
-    get_json("/api/version", "version.json")
-    # 追加 updated_at：用于前端云端模式给所有静态 JSON 加 ?v=<版本> 强制更新
+
+def merge_history(previous, current):
+    rows = {}
+    for row in previous['entries']+current['entries']:
+        month = row['signal_month']
+        if month in rows and rows[month]!=row:
+            raise ValueError('conflicting public month')
+        rows[month]=row
+    current['entries']=[rows[k] for k in sorted(rows)]
+
+
+def check_months(entries, start):
+    """Require each eligible exchange month end, including the initial transition."""
+    cal = calendar()
+    now = app.config.get('GMAS_CLOCK',lambda:datetime.now(timezone.utc))()
+    end = cuts(now)[2]
+    for row in reversed(entries):
+        execution = str(cal.next_session(end).date())
+        if (execution < start or row['as_of'] != str(end.date()) or
+                row['execution_date'] != execution):
+            raise ValueError('history date conflict')
+        end = cal.previous_session(cal.date_to_session(end.replace(day=1),direction='next'))
+    if str(cal.next_session(end).date()) >= start:
+        raise ValueError('missing prior month')
+
+
+def prior_history(previous, history):
+    prior=read(previous/'version.json',{})
+    if prior.get('batch'):
+        last={p.name:read(p,None) for p in previous.glob('*.json') if p.name!='version.json'}
+        if digest(last)!=prior['batch']:
+            raise ValueError('damaged prior batch')
+    if (previous/history).exists():
+        old=sanitize(history,read(previous/history,None))
+        return old
+    elif prior.get('gmas') or any(previous.glob('gmas-*.json')):
+        raise ValueError('missing prior history')
+
+
+def seed_history(old):
+    """Restore previous months before deriving drift, theory and review.
+    Only the latest month is reconstructed from fresh market data.
+    """
+    path=server.DATA_DIR/'gmas_signal_history.json'
+    if path.exists():
+        return
+    now=app.config.get('GMAS_CLOCK',lambda:datetime.now(timezone.utc))()
+    month=str(cuts(now)[2].date())[:7]
+    entries=[]
+    for row in (old or {}).get('entries',[]):
+        if row['signal_month']<month:
+            entries.append(dict(row,previous_gear=entries[-1]['gear'] if entries else None,
+                                events=[],execution_status='unknown'))
+    write(path,dict(version=1,entries=entries,revisions=[]))
+
+
+def bind_confirmation():
+    state=read(server.MODEL_STATE_FILE,{})
+    local=state.get('_cloud_confirmation')
+    if not local:
+        return
+    path=server.DATA_DIR/'gmas_signal_history.json'
+    book=read(path,None)
+    rows=book['entries']
+    month=local['signal_month']
+    if not rows or month>rows[-1]['signal_month']:
+        raise ValueError('future local confirmation')
+    if month==rows[-1]['signal_month']:
+        if local['config_revision']>state.get('gmas',{}).get('revision',0):
+            raise ValueError('stale settings')
+        rows[-1]['config_revision']=local['config_revision']
+        write(path,book)
+    projected=sanitize('gmas-signal-history.json',dict(entries=rows,engine_version='GMAS-family-V1.4'))
+    if local not in projected['entries']:
+        raise ValueError('local confirmation conflict')
+
+
+def generate(client, previous, cloud=False):
+    docs = {}
+    sync = client.post('/api/corp-actions/sync',json={})
+    if (sync.status_code!=200 or not sync.json.get('ok') or
+            any(x.get('reason','').startswith('yfinance:') for x in sync.json.get('skipped',[]))):
+        raise ValueError('corporate action sync failed')
+
+    def collect(url,name):
+        response = client.get(url)
+        if response.status_code!=200:
+            raise ValueError('endpoint failed: '+name)
+        data=response.get_json()
+        if isinstance(data,dict) and (data.get('status')=='invalid' or
+                data.get('issue') or data.get('reason')=='missing_quote'):
+            raise ValueError('invalid snapshot: '+name)
+        docs[name]=sanitize(name,data)
+
+    history='gmas-signal-history.json'
+    old=prior_history(previous,history)
+    if cloud:
+        seed_history(old)
+        collect('/api/gmas/signals','gmas-signals.json')
+        bind_confirmation()
+    for url,name in routes():
+        if name=='version.json':
+            continue
+        collect(url,name)
+        if name=='allocation.json':
+            for sym in _asset_analysis_symbols(docs[name]):
+                collect('/api/asset-analysis/'+sym,'asset-analysis-'+sym+'.json')
+    signals=docs['gmas-signals.json']
+    if signals['quality']['status'] not in ('ready','provisional'):
+        raise ValueError('incomplete market')
+    if old:
+        merge_history(old,docs[history])
+    entries=docs[history]['entries']
+    check_months(entries,docs['gmas-settings.json']['v2_start_date'])
+    if (entries[-1] if entries else None)!=signals['confirmed']:
+        raise ValueError('inconsistent latest signal')
+    for name,value in docs.items():
+        if name.startswith('archive-v131-') and (previous/name).exists() and read(previous/name,None)!=value:
+            raise ValueError('frozen archive conflict')
+    batch=digest(docs)
+    collect('/api/version','version.json')
+    docs['version.json']['batch']=batch
+    docs['version.json']['updated_at']=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+    return docs
+
+
+def publish(docs, destination, work):
+    verify(docs)
+    stage=work/'public'
+    stage.mkdir()
+    for name,value in docs.items():
+        write(stage/name,value)
+    if any(p.is_symlink() or not p.is_file() for p in stage.iterdir()):
+        raise ValueError('unexpected staged entry')
+    check_bytes({p.name:p.read_bytes() for p in stage.iterdir()})
+    old=work/'previous'
+    if destination.exists():
+        destination.rename(old)
     try:
-        vpath = OUTPUT_DIR / "version.json"
-        vdata = json.loads(vpath.read_text(encoding="utf-8")) if vpath.exists() else {}
-        if not isinstance(vdata, dict):
-            vdata = {}
-        vdata["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with open(vpath, "w", encoding="utf-8") as f:
-            json.dump(vdata, f, ensure_ascii=False, separators=(",", ":"))
-    except Exception as ex:
-        print(f"  警告：写入 updated_at 失败：{ex}")
-    get_json("/api/fund-records", "fund-records.json")
-    get_json("/api/trades", "trades.json")
-
-    # 交易汇总（3 个时段）
-    print("[2/8] 交易汇总...")
-    for period in ("all", "year", "month"):
-        get_json(f"/api/trade-summary?period={period}", f"trade-summary-{period}.json")
-
-    # 收益概览
-    print("[3/8] 收益概览...")
-    get_json("/api/returns-overview", "returns-overview.json")
-    get_json("/api/monthly-returns", "monthly-returns.json")
-
-    # 资产配置
-    print("[4/8] 资产配置...")
-    resp = client.get("/api/allocation")
-    if resp.status_code == 200:
-        alloc_data = resp.get_json()
-        save("allocation.json", alloc_data)
-
-        # 遍历持仓标的计算归因分析
-        print("[5/8] 资产归因...")
-        for sym in _asset_analysis_symbols(alloc_data):
-            get_json(f"/api/asset-analysis/{sym}", f"asset-analysis-{sym}.json")
-    else:
-        errors.append(f"/api/allocation → HTTP {resp.status_code}")
-        print(f"  ✗ /api/allocation → {resp.status_code}")
-        print("[5/8] 资产归因...跳过（无配置数据）")
-
-    # 模型信号
-    print("[6/8] 模型信号...")
-    get_json("/api/signals", "signals.json")
-
-    # 信号历史：源数据 data/signal_history.json 既被 .gitignore 忽略、也不在 Secrets 中，
-    # CI 无法从 Secrets 还原历史。但回填仅依赖公开行情（^VIX/QQQM/IAU/SPY，逐标的实时拉取），
-    # 确定性可复原。故须先「回填全历史」→「追加当日快照」，再取完整信号历史脱敏保存；
-    # 否则 CI 只有 append 的当日单点，云端时间线与本地（已回填）不一致。
-    try:
-        from scripts.backfill_signal_history import backfill_from_price_cache
-        backfill_from_price_cache()
-    except Exception as ex:
-        print(f"  警告：signal_history 回填失败：{ex}")
-    try:
-        from scripts.append_signal_history import main as append_signal_main
-        append_signal_main()
-    except Exception as ex:
-        print(f"  警告：signal_history 追加失败：{ex}")
-    get_json("/api/signal-history", "signal-history.json")
-
-    # 压力测试
-    print("[7/8] 压力测试...")
-    get_json("/api/stress-test", "stress-test.json")
-
-    # 策略复盘（3 个时段）
-    print("[8/8] 策略复盘...")
-    for period in ("all", "1m", "3m", "1y", "1y_roll"):
-        get_json(f"/api/strategy-review?period={period}", f"strategy-review-{period}.json")
-
-    print(f"\n=== 预计算完成 ===")
-    if errors:
-        print(f"警告：{len(errors)} 个端点失败：")
-        for e in errors:
-            print(f"  - {e}")
-        sys.exit(1)
-    else:
-        print("全部成功。")
+        stage.rename(destination)
+    except Exception:
+        if old.exists():
+            old.rename(destination)
+        raise
 
 
-if __name__ == "__main__":
-    main()
+def main(secrets=None):
+    with LOCK, tempfile.TemporaryDirectory(dir=OUTPUT_DIR.parent,prefix='.gmas-') as tmp:
+        work=Path(tmp)
+        with isolated(work,secrets):
+            docs=generate(app.test_client(),OUTPUT_DIR,secrets is not None)
+        if secrets is not None and not docs['archive-v131-meta.json'].get('complete'):
+            raise ValueError('incomplete archive')
+        publish(docs,OUTPUT_DIR,work)
+
+
+if __name__=='__main__':
+    main(os.environ if sys.argv[1:]==['--cloud'] else None)

@@ -34,7 +34,9 @@
         verEl.innerHTML = '<i class="fas fa-database" style="opacity:.85;margin-right:4px;"></i>数据版本：' + ver;
       }
       if (modeEl) {
-        if (window.__isCloudMode) {
+        if (window.__acceptanceReadOnly) {
+          modeEl.textContent = '只读验收模式';
+        } else if (window.__isCloudMode) {
           modeEl.innerHTML = '<i class="fas fa-lock" style="opacity:.85;margin-right:4px;"></i>云端只读 · 金额脱敏';
         } else {
           modeEl.innerHTML = '<i class="fas fa-unlock" style="opacity:.85;margin-right:4px;"></i>本地全功能模式';
@@ -117,8 +119,11 @@
       tbl.innerHTML = head + body;
     }
 
-    async function loadMonthlyReturns() {
-      var data = await apiGet('/api/monthly-returns');
+    let monthlyRequest = 0;
+    async function loadMonthlyReturns(era='all') {
+      const token = ++monthlyRequest;
+      var data = await apiGet('/api/monthly-returns?era=' + encodeURIComponent(era));
+      if (token !== monthlyRequest) return;
       renderMonthlyHeatmap(data);
       window.__monthlyReturnsData = data;
     }
@@ -335,29 +340,27 @@
       var qIdx = path.indexOf('?');
       var route = qIdx >= 0 ? path.substring(0, qIdx) : path;
       var params = qIdx >= 0 ? path.substring(qIdx + 1) : '';
-      var simple = {
-        '/api/version': 'version.json',
-        '/api/fund-records': 'fund-records.json',
-        '/api/trades': 'trades.json',
-        '/api/returns-overview': 'returns-overview.json',
-        '/api/monthly-returns': 'monthly-returns.json',
-        '/api/allocation': 'allocation.json',
-        '/api/signals': 'signals.json',
-        '/api/signal-history': 'signal-history.json',
-        '/api/stress-test': 'stress-test.json',
-      };
-      if (simple[route]) return base + simple[route];
-      if (route === '/api/trade-summary') {
-        var p = (params.match(/period=([^&]+)/) || [])[1] || 'all';
-        return base + 'trade-summary-' + p + '.json';
+      var query = new URLSearchParams(params);
+      var era = query.get('era') || 'all';
+      var period = query.get('period') || 'all';
+      var name = route.slice(5);
+      if (!route.startsWith('/api/') || !['all','v131','gmas'].includes(era)) return null;
+      var scoped = ['trade-summary','returns-overview','monthly-returns'].includes(name);
+      if (!scoped && era !== 'all') return null;
+      var suffix = era === 'all' ? '' : '-' + era;
+      if (name === 'trade-summary') {
+        return ['all','year','month'].includes(period) ? base + name + '-' + period + suffix + '.json' : null;
       }
-      if (route === '/api/strategy-review') {
-        var p = (params.match(/period=([^&]+)/) || [])[1] || 'all';
-        return base + 'strategy-review-' + p + '.json';
+      if (['strategy-review','gmas/review','archive/v131/review'].includes(name)) {
+        return ['all','1m','3m','1y','1y_roll'].includes(period) ? base + name.replaceAll('/', '-') + '-' + period + '.json' : null;
       }
-      if (route.indexOf('/api/asset-analysis/') === 0) {
-        var sym = route.replace('/api/asset-analysis/', '');
-        return base + 'asset-analysis-' + sym + '.json';
+      if (scoped || ['version','fund-records','trades','allocation','signals','signal-history','stress-test',
+          'gmas/signals','gmas/settings','gmas/rebalance','gmas/signal-history','gmas/stress-test',
+          'archive/v131/meta','archive/v131/signals','archive/v131/signal-history','archive/v131/reserve'].includes(name)) {
+        return base + name.replaceAll('/', '-') + suffix + '.json';
+      }
+      if (/^asset-analysis\/[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z]{1,3})?$/.test(name)) {
+        return base + name.replace('/', '-') + '.json';
       }
       return null;
     }
@@ -426,16 +429,18 @@
       if (window.__isCloudMode) {
         var staticUrl = _mapApiToStatic(path);
         if (!staticUrl) return null;
-        if (!window.__cloudDataVersion) await ensureCloudVersion();
+        await ensureCloudVersion();
         // 版本命中缓存：直接返回，无需网络请求
         var cached = _ccGetDat(staticUrl);
         if (cached && cached.v === window.__cloudDataVersion && cached.d != null) {
           return cached.d;
         }
-        const res = await fetch(_withVersion(staticUrl)).catch(function(err) { return null; });
-        if (!res || !res.ok) return (cached && cached.d != null) ? cached.d : null;
+        const requestedVersion = window.__cloudDataVersion;
+        const res = await fetch(_withVersion(staticUrl)).catch(function() { return null; });
+        if (!res || !res.ok) return null;
         try {
           var data = await res.json();
+          if (requestedVersion !== window.__cloudDataVersion) return null;
           _ccSetDat(staticUrl, data);
           return data;
         } catch(e) { return null; }
@@ -451,12 +456,13 @@
         return null;
       }
     }
-    async function apiPost(path, body) {
+    async function apiPost(path, body, duplicateAt) {
+      if (window.__isCloudMode || window.__acceptanceReadOnly) return { ok: false, status: 403 };
       const url = API_BASE + path;
       try {
         const res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(duplicateAt==null?{}:{'X-Confirm-Duplicate':String(duplicateAt)}) },
           body: body ? JSON.stringify(body) : undefined
         });
         var data = null;
@@ -464,6 +470,10 @@
           var ct = res.headers.get('content-type') || '';
           if (ct.indexOf('application/json') !== -1) data = await res.json();
         } catch (e1) {}
+        if (res.status===409 && duplicateAt==null && Number.isInteger(data?.duplicate_at) &&
+            window.confirm(data.error+'。请核对全部明细，确认属于不同流水并继续入账？')) {
+          return apiPost(path,body,data.duplicate_at);
+        }
         return res.ok ? { ok: true, data: data } : { ok: false, status: res.status, data: data };
       } catch (e) { return { ok: false, status: 0 }; }
     }
