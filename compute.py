@@ -10,7 +10,7 @@ from pathlib import Path
 from contextlib import contextmanager
 
 import server
-from engines.gmas_live import read, write, LOCK, calendar, cuts
+from engines.gmas_live import NY, read, write, LOCK, calendar, cuts
 from engines.gmas_public import sanitize, project, TRADE
 from engines.gmas_routes import routes
 from engines.public_gate import asset_symbols as _asset_analysis_symbols, check_bytes, verify
@@ -168,8 +168,10 @@ def generate(client, previous, cloud=False):
     check_months(entries,docs['gmas-settings.json']['v2_start_date'])
     if (entries[-1] if entries else None)!=signals['confirmed']:
         raise ValueError('inconsistent latest signal')
+    prev_meta = read(previous/'archive-v131-meta.json',{})
+    prev_derived = prev_meta.get('source')=='derived' and not prev_meta.get('complete')
     for name,value in docs.items():
-        if name.startswith('archive-v131-') and (previous/name).exists() and read(previous/name,None)!=value:
+        if not prev_derived and name.startswith('archive-v131-') and (previous/name).exists() and read(previous/name,None)!=value:
             raise ValueError('frozen archive conflict')
     batch=digest(docs)
     collect('/api/version','version.json')
@@ -203,7 +205,10 @@ def main(secrets=None):
         work=Path(tmp)
         with isolated(work,secrets):
             docs=generate(app.test_client(),OUTPUT_DIR,secrets is not None)
-        if secrets is not None and not docs['archive-v131-meta.json'].get('complete'):
+        now = app.config.get('GMAS_CLOCK',lambda:datetime.now(timezone.utc))()
+        today = str(now.astimezone(NY).date())
+        boundary = docs['gmas-settings.json']['v2_start_date']
+        if secrets is not None and today >= boundary and not docs['archive-v131-meta.json'].get('complete'):
             raise ValueError('incomplete archive')
         publish(docs,OUTPUT_DIR,work)
 

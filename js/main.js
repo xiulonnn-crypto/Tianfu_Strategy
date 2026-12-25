@@ -1831,7 +1831,7 @@ async function loadSignals(){
   const s=await apiGet('/api/gmas/signals');
   const [p,cfg,h]=await Promise.all(['rebalance','settings','signal-history'].map(k=>apiGet('/api/gmas/'+k)));
   if(id!==signalRequest) return;
-  const a=s?.confirmed, w=gmTarget(a), cloud=window.__isCloudMode;
+  const a=s?.confirmed, w=gmTarget(a), mw=gmTarget(s?.monitor), cloud=window.__isCloudMode;
   if(!s?.quality||!p?.decision||!cfg||!Array.isArray(h?.entries)||
     (a&&!w)||a?.as_of!==h.entries.at(-1)?.as_of||a?.revision!==h.entries.at(-1)?.revision||
     (p.snapshot_id&&p.snapshot_id!==a?.snapshot_id)||(p.revision!=null&&p.revision!==cfg.revision)||
@@ -1852,14 +1852,15 @@ async function loadSignals(){
     ${!a?'<p>等待正式定档 · 实盘分界日 '+gmText(cfg.v2_start_date)+'</p>':''}
     ${s.issue||!['ready','provisional'].includes(s.quality.status)?'<p>数据待核实 · 暂停执行</p>':''}
     <p class="gold">月中不交易，仅月末收盘定档</p></article>
-    <article><h3>监控候选 · ${gmText(s.monitor?.gear)} ${gmLabel(s.monitor?.scenario)}</h3>
+    <article><h3>监控候选（预计值） · ${gmText(s.monitor?.gear)} ${gmLabel(s.monitor?.scenario)}</h3>
     数据日 ${gmText(s.quality.as_of)} · ${s.quality.status==='partial'?'数据不全':gmLabel(s.quality.status)} · 宏观分 ${gmText(s.monitor?.macro?.score)}
-    <p>采集 ${gmText(s.quality.fetched_at)} · 仅供观察</p>
+    <p>采集 ${gmText(s.quality.fetched_at)} · 仅供观察，月末收盘正式定档</p>
+    ${mw?`<p class="note">预计目标配置</p><table><tr>${mw.map((_,i)=>'<th>'+gmAssets[i]+'</th>').join('')}</tr><tr>${mw.map(v=>'<td>'+gmPercent(v)+'</td>').join('')}</tr></table>`:''}
     ${missing.map(k=>gmText(k)+' · '+gmText(s.quality.reasons?.[k])).join(' / ')}
     ${gmDimensions(s)}</article>
     <article><h3>正式目标</h3>${w?`<table><tr>${w.map((_,i)=>'<th>'+gmAssets[i]+'</th>').join('')}</tr><tr>${w.map(v=>'<td>'+gmPercent(v)+'</td>').join('')}</tr></table>`: '等待月末定档'}
     <p>定档漂移 ${gmPercent(p.drift)} · 最新漂移 ${gmPercent(p.latest_drift)} · 死区 8% · ${cloud?'资金信息已隐藏':gmLabel(cfg.cash_source)}</p>
-    <p class="note">${p.execution_allowed&&!fresh?"报价失效，请刷新":gmLabel(p.decision)} · ${gmLabel(p.block_reason||p.reason||s.issue||a?.scenario)} ${a?.defer_suggested?'FOMC 建议顺延，待确认':''}</p>
+    <p class="note">${p.execution_allowed&&!fresh?"报价失效，请刷新":gmLabel(p.decision)} · ${gmLabel(p.block_reason||p.reason||s.issue||a?.scenario||(!a&&s.quality.as_of<cfg.v2_start_date&&['ready','provisional'].includes(s.quality.status)?'before_start':null))} ${a?.defer_suggested?'FOMC 建议顺延，待确认':''}</p>
     ${allowed?gmOrders(p):''}</article>
     <div id="gm-error" role="alert"></div>${gmLocal(cfg,p)}
     <details><summary>正式月末历史 · ${h.entries.length}</summary>${h.entries.slice().reverse().map(r=>gmText(r.as_of)+' · '+gmText(r.gear)+' · '+gmLabel(r.scenario)+' · 修订 '+gmText(r.revision)).join('<br>')||'暂无历史'}</details>
