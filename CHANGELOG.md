@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-029] - 2026-12-25 - 生成天府 v2.0 预切盘合规公开数据批次（共 3 个提交）
+
 ### Fixed
 
 - **公开数据隐私门禁收紧**：公开数据移除持仓均价及相关成本指标，发布前校验整批文件，拦截敏感字段和异常文件。
