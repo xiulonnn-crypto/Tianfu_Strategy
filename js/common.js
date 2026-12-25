@@ -4,7 +4,7 @@
 
     // ========== 状态 ==========
     let currentPeriod = '1y';
-    let chartCompareMode = 'bench';  // 'bench' | 'qqq' | 'dca' | 'all'
+    let chartCompareMode = 'qqq';  // 'bench' | 'qqq' | 'dca' | 'all'
     let heatmapCompareMode = 'selected';  // 'selected' | 'all'
     let chartReturns = null;
     let chartAllocation = null;

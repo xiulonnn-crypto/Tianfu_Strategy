@@ -334,6 +334,64 @@
         }
       } catch (e) {}
     }
+    let gmRequest = 0, gmFamilyChart;
+    const grEscape = value => String(value ?? '—').replace(/[&<>"']/g,
+      c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const grPct = n => Number.isFinite(n) ? n.toFixed(2)+'%' : '—';
+    const grCard = (title,content) => '<div class="rounded-xl bg-white p-4 mb-4 text-sm shadow-sm">'+
+      '<h3 class="font-semibold mb-3" style="color:var(--deep-purple)">'+grEscape(title)+'</h3>'+content+'</div>';
+    const grTiles = rows => '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">'+rows.map(([k,v])=>
+      '<div class="rounded-xl bg-white p-3 shadow-sm"><div class="text-xs text-slate-500">'+grEscape(k)+
+      '</div><div class="mt-1 font-semibold" style="color:var(--deep-purple);overflow-wrap:anywhere">'+grEscape(v)+'</div></div>').join('')+'</div>';
+    function grTable(head,rows) {
+      if (!rows.length) return '<p class="text-slate-500">暂无记录</p>';
+      return '<div style="overflow:auto;max-height:340px"><table class="w-full text-sm whitespace-nowrap">'+
+        '<thead style="position:sticky;top:0;background:#f4f2fa"><tr>'+head.map(k=>'<th class="p-2 text-left">'+grEscape(k)+'</th>').join('')+
+        '</tr></thead><tbody>'+rows.map(row=>'<tr class="border-b">'+row.map(v=>'<td class="p-2">'+grEscape(v)+'</td>').join('')+
+        '</tr>').join('')+'</tbody></table></div>';
+    }
+    async function gmFamily() {
+      const panel=document.getElementById('gmFamily');
+      const n=++gmRequest;
+      panel.textContent='加载家庭版回测…';
+      try {
+        const [summary,nav,signals,weights,trades]=await Promise.all(['summary','nav','signals','weights','trades'].map(async k=>{
+          const res=await fetch(backtestBasePath().replace('v1.3.1-','gmas-20y-')+k+'.json');
+          if(!res.ok) throw Error();
+          return res.json();
+        }));
+        if (n!==gmRequest) return;
+        const d=summary.data;
+        const render=recurring=>{
+          const key=recurring?'recurring':'data',data=summary[key]||d.recurring, metrics=data.metrics,rows=nav[key];
+          const fmt=a=>a.map(x=>x.join(' · ')).join('，');
+          const weightsByDate=new Map(weights[key].map(w=>[w.date,w]));
+          panel.innerHTML=grCard('家庭稳健版 · '+summary.start+' 至 '+summary.end,
+            '<label>现金流 <select id="gmFlow" class="rounded border p-2"><option>一次性投入</option><option>持续入金</option></select></label>'+
+            '<p class="mt-2">模拟初始资金 '+grEscape(d.initial)+' 美元，每月追加 '+grEscape(data.monthly)+' 美元，整股交易，单边 '+grEscape(d.one_way_fee*10000)+'bp。首次有效月末后的下个开盘建仓，缺信号维持原仓。</p>')+
+            grTiles([['年化收益',grPct(metrics.cagr*100)],['最大回撤',grPct(metrics.max_drawdown*100)],
+              ['年化波动',grPct(metrics.volatility*100)],['调仓次数',trades[key].length]])+
+            grCard('归一化净值 · TWR','<div style="height:300px"><canvas id="gmFamilyChart"></canvas></div>')+
+            grCard('代理区间','QQQM · '+grEscape(fmt(d.audit.qqqm))+'<br>BOXX · '+grEscape(fmt(d.audit.boxx))+
+              '<br>信用因子早期使用 LQD/IEF。HYG 20 / 63 / 99 日窗口启用日 '+grEscape([d.audit.hyg_20,d.audit.hyg_63,d.audit.hyg_99].join(' / ')))+
+            grCard('月末实际权重',grTable(['月末','信号',...d.assets,'现金'],signals[key].slice().reverse().map(s=>{
+              const w=weightsByDate.get(s.date);return [s.date,s.gear||'缺值',...[...w.actual,w.cash].map(x=>grPct(100*x))];
+            })))+grCard('模拟调仓 · 以初始本金为单位',grTable(['日期','信号日','原因','卖出','买入','成本'],
+              trades[key].slice().reverse().map(t=>[t.date,t.signal,t.reason,...[t.sell,t.buy,t.fee].map(x=>x.toFixed(5))])));
+          const select=document.getElementById('gmFlow');
+          select.selectedIndex=Number(recurring);
+          select.onchange=()=>render(select.selectedIndex===1);
+          if(gmFamilyChart) gmFamilyChart.destroy();
+          if(typeof Chart==='undefined') {document.getElementById('gmFamilyChart').parentNode.textContent='图表组件暂不可用';return;}
+          gmFamilyChart=new Chart(document.getElementById('gmFamilyChart'),{type:'line',data:{labels:rows.map(r=>r.date),
+            datasets:['nav','QQQ','QLD'].filter(k=>rows.every(r=>Number.isFinite(r[k]))).map((k,i)=>({
+              label:k==='nav'?'家庭稳健版':k,borderColor:['#4A3D7C','#108b85','#cb8523'][i],borderWidth:1.5,pointRadius:0,data:rows.map(r=>r[k])}))},
+            options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'index'},scales:{x:{ticks:{maxTicksLimit:6}}}}});
+        };
+        render(false);
+      } catch(e) { if(n===gmRequest) panel.textContent='家庭版回测数据不可用。'; }
+    }
+
     window.__reviewSubTab = function (mode, skipHash) {
       var live = document.getElementById('reviewLivePanel');
       var bt = document.getElementById('reviewBacktestPanel');
@@ -345,6 +403,12 @@
         t.classList.toggle('text-slate-600', !on);
         t.style.color = on ? 'var(--deep-purple)' : '';
       });
+      document.getElementById('reviewFamilyPanel').classList.toggle('hidden', mode !== 'family');
+      if (mode === 'family') {
+        if (!document.getElementById('gmFlow')) gmFamily();
+      } else {
+        gmRequest++;
+      }
       if (live) live.classList.toggle('hidden', mode !== 'live');
       if (bt) bt.classList.toggle('hidden', mode !== 'backtest');
       if (stress) stress.classList.toggle('hidden', mode !== 'stress');

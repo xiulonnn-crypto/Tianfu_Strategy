@@ -1,9 +1,69 @@
 // ========== 资产配置：从后端拉取并渲染表格与环形图 ==========
+    const allocationColors = ['#574389','#967cd7','#227975','#c69b3b','#537ca8','#c2c6ce'];
+
+    // 旧版云端只有实际持仓。风险资产内部目标不可作为 GMAS 全账户目标。
+    function renderCloudHoldings(tbody) {
+      const chart = document.getElementById('chartAllocation');
+      let summary = document.getElementById('gm-allocation');
+      if (!summary) {
+        summary = document.createElement('div');
+        summary.id = 'gm-allocation';
+        summary.className = 'gm';
+        summary.innerHTML = `
+          <article>
+            <div class="pair" style="align-items:center">
+              <div style="text-align:center">当前持仓<div id="actualRing" style="max-width:190px;margin:auto"></div></div>
+              <p class="note"></p>
+            </div>
+            <table><thead><tr><th>资产</th><th>实际</th><th>目标</th><th>偏离</th></tr></thead><tbody></tbody></table>
+          </article>
+          <details><summary>持仓明细与 v1.3.1 风险资产比例</summary></details>`;
+        const pies = chart.parentElement.parentElement.parentElement;
+        pies.before(summary);
+        summary.querySelector('#actualRing').append(chart);
+        summary.querySelector('details').append(tbody.closest('table').parentElement);
+        pies.style.display = 'none';
+      }
+      const body = summary.querySelector('tbody');
+      body.replaceChildren();
+      const symbols = ['QLD','QQQM','BRK.B','IAU','BOXX','现金'];
+      const actual = new Map();
+      allocationList.forEach((row, i) => {
+        const symbol = row.symbol === 'BRK-B' ? 'BRK.B' : row.symbol;
+        if (!symbols.includes(symbol)) symbols.push(symbol);
+        actual.set(symbol, {row, color:allocationColors[i % allocationColors.length]});
+      });
+      for (const symbol of symbols) {
+        const item = actual.get(symbol);
+        const tr = body.insertRow();
+        const name = tr.insertCell();
+        const label = symbol === '现金' ? '纯现金' : symbol;
+        if (item && !item.row.is_pure_cash && symbol !== '现金') {
+          const b = document.createElement('button');
+          b.textContent = label;
+          b.onclick = () => loadAssetAnalysis(item.row.symbol);
+          name.append(b);
+        } else name.textContent = label;
+        if (item) name.style.color = item.color;
+        const pct = item?.row.pct;
+        tr.insertCell().textContent = Number.isFinite(pct) ? pct.toFixed(2)+'%' : '—';
+        tr.insertCell().textContent = '—';
+        tr.insertCell().textContent = '—';
+      }
+      chart.hidden = typeof Chart === 'undefined' || !allocationList.length || allocationList.some(r => !Number.isFinite(r.pct));
+      const signed = allocationList.some(r => r.pct < 0);
+      summary.querySelector('.note').textContent = chart.hidden
+        ? 'GMAS 未启用。当前数据无法绘制持仓环图。'
+        : signed ? '持仓含负权重，按正负方向展示。GMAS 未启用，暂无正式目标。'
+        : 'GMAS 未启用，暂无正式目标和偏离。下表按账户总资产计算。';
+    }
+
     function renderAllocation() {
       const tbody = document.getElementById('allocationTableBody');
       const asOfEl = document.getElementById('allocationDataAsOf');
       if (asOfEl) asOfEl.textContent = allocationDataAsOf ? '(价格基准日: ' + allocationDataAsOf + ')' : '';
       if (!tbody) return;
+      if (window.__isCloudMode) renderCloudHoldings(tbody);
       if (!allocationList.length) {
         tbody.innerHTML = '<tr><td colspan="7" class="p-3 text-center text-slate-500">暂无持仓</td></tr>';
         if (chartAllocation) { chartAllocation.data.labels = []; chartAllocation.data.datasets[0].data = []; chartAllocation.update(); }
@@ -57,15 +117,20 @@
       // 饼图 A：总资产（含现金）
       var labels = allocationList.map(function (r) { return r.symbol; });
       // 云端预计算会移除金额，但保留 pct；不能用空金额把所有扇区绘为 0。
-      var hasAmounts = total > 0;
+      var hasAmounts = !window.__isCloudMode && total > 0;
       var values = allocationList.map(function (r) { return hasAmounts ? (r.amount / total * 100) : Number(r.pct || 0); });
       var ctx = document.getElementById('chartAllocation');
-      if (ctx) {
+      if (ctx && !ctx.hidden && typeof Chart !== "undefined") {
         if (chartAllocation) chartAllocation.destroy();
+        const signed = window.__isCloudMode && values.some(v => v < 0);
         chartAllocation = new Chart(ctx, {
-          type: 'doughnut',
-          data: { labels: labels, datasets: [{ data: values, backgroundColor: ['#4A3D7C', '#BFA960', '#8A9199', '#6B5B95', '#9B8BB5', '#D4B896'], borderWidth: 0 }] },
-          options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } }, tooltip: { callbacks: { label: function(c) { return c.label+': '+c.parsed.toFixed(1)+'%'; } } } } }
+          type: signed ? 'bar' : 'doughnut',
+          data: { labels: labels, datasets: [{ data: values, backgroundColor: allocationColors, borderWidth: 0 }] },
+          options: signed ? {
+            indexAxis: 'y', aspectRatio: 0.85,
+            scales: {x:{ticks:{callback:v=>v+'%',maxTicksLimit:3}}},
+            plugins: {legend:{display:false},tooltip:{callbacks:{label:c=>c.parsed.x.toFixed(2)+'%'}}}
+          } : { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } }, tooltip: { callbacks: { label: function(c) { return c.label+': '+c.parsed.toFixed(1)+'%'; } } } } }
         });
       }
       // 饼图 B：风险资产内部比例（排除 BOXX），叠加目标环
@@ -74,7 +139,7 @@
       var riskValues = riskRows.map(function(r) { return r.effective_pct || 0; });
       var targetValues = riskRows.map(function(r) { return r.target_pct || 0; });
       var ctx2 = document.getElementById('chartRiskAllocation');
-      if (ctx2) {
+      if (ctx2 && !window.__isCloudMode && typeof Chart !== "undefined") {
         if (chartRiskAllocation) chartRiskAllocation.destroy();
         chartRiskAllocation = new Chart(ctx2, {
           type: 'doughnut',
@@ -97,7 +162,7 @@
       // QQQM < 45% 警告 Banner（v1.3.1 目标 60%）
       var banner = document.getElementById('allocWarningBanner');
       if (banner) {
-        if (data && data.qqqm_warning) {
+        if (!window.__isCloudMode && data && data.qqqm_warning) {
           banner.innerHTML = 'QQQM 风险敞口 ' + (data.qqqm_pct || 0) + '% 低于 45%（基于风险资产归一化，排除 BOXX 现金），触发下行强补规则：建议调整至 60:25:15 目标比例';
           banner.classList.remove('hidden');
         } else {
@@ -105,8 +170,9 @@
         }
       }
       // 默认选中第一行标的，展开归因分析
-      if (allocationList.length > 0 && !_analysisOpenSymbol) {
-        loadAssetAnalysis(allocationList[0].symbol);
+      const firstAsset = allocationList.find(r => !r.is_pure_cash && r.symbol !== "现金");
+      if (firstAsset && !_analysisOpenSymbol) {
+        loadAssetAnalysis(firstAsset.symbol);
       }
     }
 
@@ -251,6 +317,10 @@
       });
 
       // --- Chart.js ---
+      if (typeof Chart === 'undefined') {
+        if (phEl) phEl.textContent = '图表组件暂不可用';
+        return;
+      }
       if (phEl) phEl.style.display = 'none';
       var ctx = document.getElementById('chartAssetAnalysis');
       if (!ctx) return;
