@@ -1,385 +1,199 @@
-# DESIGN.md — 页面样式与交互规范
+# DESIGN.md — 天府 v2.0 GMAS 页面样式与交互规范（V2 定稿 · 方案 A 冷石板）
 
-> 相关文档：[CLAUDE.md](CLAUDE.md) 项目说明书 · [ARCHITECTURE.md](ARCHITECTURE.md) 系统架构 · [TECHNICAL.md](TECHNICAL.md) 技术细节
-
----
-
-## 1. 设计风格
-
-整体采用 **Vanguard / Morningstar 风格的轻奢紫金主题**，目标感：专业、克制、可信赖。
-
-- **风格定位**：金融工具类 UI，信息密度高，强调数据可读性
-- **主色调**：深紫（专业感）+ 香槟金（高端感）
-- **字体**：中英文混排，系统字体优先，无自定义字体引入
+> 相关文档：[STRATEGY_SPEC.md](docs/initiatives/UPG-GMAS-2.0-001/STRATEGY_SPEC.md) 策略数学规格 · [TECHNICAL_DESIGN.md](docs/initiatives/UPG-GMAS-2.0-001/TECHNICAL_DESIGN.md) 技术设计 · [ARCHITECTURE.md](ARCHITECTURE.md) 系统架构 · [TECHNICAL.md](TECHNICAL.md) 技术细节
 
 ---
 
-## 2. 颜色规范
+## 1. 设计风格与定位
 
-### 2.1 CSS 设计变量（`:root`）
+采用 **方案 A · 投行冷石板中性底（`#F8FAFC`）** 搭配克制深紫品牌强调与香槟金状态指示，兼顾可选作用域夜间模式（`[data-theme="dark"]`）。
+
+- **视觉定位**：个人与家庭长期资产配置终端；高可读、低噪声、克制权威、零构建链（纯原生 HTML/CSS/ES Module + Chart.js）
+- **数字排版**：所有金融数值统一启用 `tabular-nums lining-nums`（`.tf-num`）与右对齐规则，避免表格跳动与列宽错位
+- **核心策略对齐**：严格遵循 `UPG-GMAS-2.0-001` V1.4 规格——月中不交易、仅月末收盘定档；收益主基准统一为 `QQQ`；五资产总漂移 `ΔW = Σ|目标ᵢ − 实际ᵢ|`（不除以 2，固定死区 `8%`）
+
+---
+
+## 2. 颜色规范（CSS 设计变量）
+
+### 2.1 日间 · 冷石板默认主题（`:root`）
 
 | 变量 | 色值 | 用途 |
 |------|------|------|
-| `--deep-purple` | `#4A3D7C` | 主色调：导航栏底色、标题文字、主按钮底色、左边线强调、图表线条 |
-| `--light-purple-bg` | `#F5F3FB` | 页面背景色、卡片内嵌区块底色、表格表头底色 |
-| `--champagne-gold` | `#BFA960` | 强调色：Logo、活跃 Tab 下划线、资金利用率数值、移动端 Tab Bar active |
-| `--benchmark-gray` | `#8A9199` | 辅助文字、图表标签、次要数据、Tooltip 图标 |
-| `--down-red` | `#D64545` | 下跌/亏损/高优先级警示、错误状态 |
+| `--tf-canvas` | `#F8FAFC` | 页面主背景（冷石板中性底） |
+| `--tf-card` | `#FFFFFF` | 卡片、表格、弹窗面板底色 |
+| `--tf-subtle` | `#F1F5F9` | 次级底色、表头、指标槽、输入底衬 |
+| `--tf-border` | `#E2E8F0` | 常规边框与分隔线 |
+| `--tf-border-strong` | `#CBD5E1` | 控件描边、零轴基准线 |
+| `--tf-header` | `#2E2354` | 顶部单行机构导航栏与移动端底栏 |
+| `--tf-brand` | `#3B2E68` | 主品牌色：主按钮、高亮边框、主曲线、活跃状态 |
+| `--tf-brand-fg` | `#FFFFFF` | 品牌按钮前景色 |
+| `--tf-brand-soft` | `#F4F2FA` | 选中行、轻量品牌徽章底色 |
+| `--tf-gold` | `#C5A858` | 强调色：Logo、活跃 Tab 下划线、监控候选侧边线 |
+| `--tf-gold-text` | `#85681A` | 金色语义文字（高对比度） |
+| `--tf-gold-bg` | `#FEFCE8` | 金色徽章/提示底色 |
+| `--tf-text1` | `#0F172A` | 主正文、主数值 |
+| `--tf-text2` | `#475569` | 次级说明、标签 |
+| `--tf-text3` | `#64748B` | 辅助文字、轴标签、时间戳 |
+| `--tf-pos` | `#0D7A5F` | 正收益、买入标记、安全/就绪状态 |
+| `--tf-pos-bg` | `#ECFDF5` | 正向状态浅底 |
+| `--tf-neg` | `#C83333` | 负收益、回撤、卖出标记、高危/阻塞 |
+| `--tf-neg-bg` | `#FEF2F2` | 负向状态浅底 |
+| `--tf-warn` | `#B45309` | 漂移越界、预警、部分满足 |
+| `--tf-warn-bg` | `#FFFBEB` | 警告浅底 |
+| `--tf-shadow` | `0 1px 3px rgba(15,23,42,0.04), 0 1px 2px rgba(15,23,42,0.02)` | 卡片默认轻阴影 |
 
-### 2.2 扩展语义色（内联使用）
+### 2.2 夜间模式（`html[data-theme="dark"]`）
 
-| 色值 | 用途场景 |
-|------|----------|
-| `#2d2a3e` | body 正文色、主要数字 |
-| `#2d8a5e` | 上涨/盈利/低优先级信号（绿）|
-| `#0d9488` | 定投区域标识色（青绿）|
-| `#6B5CA5` | 渐变紫底色（决策摘要大卡片）|
-| `#dc2626` | Tailwind red-600（警告 Banner 文字）|
-| `#fef2f2` | 警告区域底色（浅红）|
-| `#fffbeb` | 黄色警告区底色 |
-| `#fbbf24` | 黄色警告图标色 |
-| `rgba(74,61,124,0.06)` | 卡片默认阴影 |
-| `rgba(74,61,124,0.08)` | 卡片 hover 阴影 |
-| `rgba(245,243,251,0.8)` | 表格行 hover 底色 |
+| 变量 | 色值 |
+|------|------|
+| `--tf-canvas` | `#0B0F17` |
+| `--tf-card` | `#111827` |
+| `--tf-subtle` | `#1E293B` |
+| `--tf-border` | `#1F2937` |
+| `--tf-border-strong` | `#334155` |
+| `--tf-header` | `#151226` |
+| `--tf-brand` | `#9484F2` |
+| `--tf-brand-fg` | `#0B0F17` |
+| `--tf-brand-soft` | `rgba(148,132,242,0.14)` |
+| `--tf-gold` | `#D4B76A` |
+| `--tf-gold-text` | `#E5C878` |
+| `--tf-gold-bg` | `rgba(212,183,106,0.14)` |
+| `--tf-text1` / `--tf-text2` / `--tf-text3` | `#F1F5F9` / `#CBD5E1` / `#94A3B8` |
+| `--tf-pos` / `--tf-neg` / `--tf-warn` | `#34D399` / `#F87171` / `#FBBF24` |
 
-### 2.3 Chart.js 图表配色序列
+### 2.3 兼容映射变量
 
-| 序号 | 色值 | 用途 |
-|------|------|------|
-| 1 | `#4A3D7C`（深紫）| 主策略收益线 |
-| 2 | `#BFA960`（香槟金）| 基准对比线（纳指）|
-| 3 | `#0d9488`（青绿）| 定投对比线 |
-| 4 | `#D64545`（红）| 回撤区域填充 |
-| 5 | `#8A9199`（灰）| 次要辅助线 |
-| 6 | 透明度 0.15 填充 | 面积图填充层 |
+保留旧语义变量指向新令牌，确保渐进兼容：`--deep-purple: var(--tf-brand)`、`--light-purple-bg: var(--tf-subtle)`、`--champagne-gold: var(--tf-gold)`、`--benchmark-gray: var(--tf-text3)`、`--down-red: var(--tf-neg)`。
+
+### 2.4 资产与图表配色序列
+
+| 资产 / 序列 | 色值 | 说明 |
+|-------------|------|------|
+| `QLD` | `#3B2E68` | 2x 纳指杠杆 ETF |
+| `QQQM` | `#6D5BD0` | 纳指 100 核心 ETF |
+| `BRK.B` | `#0D7A5F` | 伯克希尔价值锚 |
+| `IAU` | `#D97706` | 黄金抗通胀锚 |
+| `BOXX` | `#0284C7` | 短债现金等价 ETF |
+| `纯现金` | `#94A3B8` | 美元纯现金（仅计分母） |
+| 账户组合主线 | `#3B2E68` / dark `#9484F2` | 实线 2.2px，淡面积填充 |
+| `QQQ` 基准线 | `#2563EB` | 收益主对比线 / 水下回撤虚线 |
+| `QLD` 对照线（20年回测） | `#C5A858` | 虚线参考 |
+| `GMAS` 理论组合线 | `#DB2777` | 虚线，仅实盘有序列时勾选 |
 
 ---
 
-## 3. 字体规范
-
-### 字体栈
+## 3. 字体与数字规范
 
 ```css
-font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+.tf-num { font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1, "lnum" 1; }
 ```
 
-Windows 优先 Segoe UI，Mac/iOS 优先 PingFang SC，兼顾中英文混排。
-
-### 字号层级
-
-| 层级 | 大小 | Tailwind 类 | 用途 |
-|------|------|-------------|------|
-| 超大数字 | 28–32px | `text-3xl` / `text-4xl` | 核心指标（收益率、总资产）|
-| 大标题 | 20–24px | `text-xl` / `text-2xl` | Section 标题、卡片主值 |
-| 中标题 | 16–18px | `text-base` / `text-lg` | Zone 标题、子标题 |
-| 正文 | 14px | `text-sm` | 主要文字内容 |
-| 辅助 | 12px | `text-xs` | 标签、注释、表格辅助文字 |
-| 微型 | 11px | `text-[11px]` | Tooltip 气泡、版本号 |
-
-### 字重
-
-- `font-semibold`（600）：卡片数值、表头
-- `font-bold`（700）：关键指标数字、重要警示
-- `font-medium`（500）：按钮文字、标签
-- 默认（400）：正文、辅助说明
+| 层级 | 字号 | 字重 | 用途 |
+|------|------|------|------|
+| 核心 KPI 数字 | `20px`（`text-xl`） | `700` | Hero 卡片主值 |
+| 页面标题 | `18px`（`text-lg`） | `700` | 顶部 `pageHeader` 标题 |
+| 分区/卡片标题 | `14px`（`text-sm`） | `700` | 卡片主标题 |
+| 表格正文 | `12px`（`text-xs`） | `400`–`600` | 账本、权重、归因、回测表 |
+| 辅助注释 / 标签 | `11–12px` | `400`–`600` | 图表坐标、口径注记、Badge |
 
 ---
 
-## 4. 页面结构
+## 4. 全局骨架与导航
 
-### 4.1 整体骨架
-
-```
-┌──────────────────────────────────────────────┐
-│  Header（height: auto，深紫底色）              │
-│  ├─ Logo + 标题（左）                          │
-│  └─ 横向导航按钮组（右，桌面端显示）             │
-├──────────────────────────────────────────────┤
-│  Main（container-main，max-width: 1280px 居中）│
-│  ├─ section-returns   （收益概览，默认显示）     │
-│  ├─ section-allocation（资产配置，hidden）      │
-│  ├─ section-history   （交易历史，hidden）      │
-│  ├─ section-signals   （模型信号，hidden）      │
-│  └─ section-review    （策略复盘，hidden；含前瞻压测子面板）│
-├──────────────────────────────────────────────┤
-│  Footer（居中文字 + 上边线分隔）               │
-├──────────────────────────────────────────────┤
-│  Mobile Tab Bar（fixed bottom，仅移动端）      │
-└──────────────────────────────────────────────┘
-```
-
-单页多 Section 结构，通过 JS 切换 `hidden` 类控制显示/隐藏，切换时滚动回顶部。
-
-### 4.2 导航系统
-
-**桌面端（≥640px）**：Header 内横向按钮组（`id="mainNav"`），当前页按钮以 `bg-white/20` 半透明白色底色高亮，`data-section` 属性对应 Section ID。
-
-**移动端（<640px）**：隐藏 Header 导航，底部固定 Tab Bar（5 个图标 + 文字），active 状态变为香槟金色（`style="color: var(--champagne-gold)"`）。使用 `env(safe-area-inset-bottom)` 适配 iPhone 刘海屏安全区。
-
-### 4.3 五大 Section 布局
-
-#### 收益概览 `section-returns`
-
-```
-策略说明横幅（紫色左边线 .priority-low 改为固定左边线）
-↓
-5 张收益卡片（.returns-card）
-  桌面：grid grid-cols-5；移动：grid-cols-2，最后一张 col-span-2
-  点击切换时间周期 → 高亮卡片加 .card-highlight（紫色边框）
-↓
-收益率对比行（TWR + MWRR 双数值 + 同期基准）
-↓
-4 格风险指标（最大回撤 / 夏普比 / Alpha / Beta）
-  每格右上角带 .info-tip 悬浮解释气泡
-↓
-走势图（Chart.js canvas #chartReturns，h-80/200px）
-  3 种对比模式切换按钮（.chart-cmp-btn）
-↓
-策略驱动力归因（环形图 #chartStrategyDriver + 标签列表）
-  可展开交易明细（点击行展开）
-↓
-回撤走势图（#chartDrawdown，h-48/140px）+ Top-3 历史最大回撤卡片
-```
-
-#### 资产配置 `section-allocation`
-
-```
-预警 Banner（仓位超限时条件显示，.priority-high 红色左边线）
-↓
-双饼图并排（总资产 #chartAllocation / 风险资产 #chartRiskAllocation）
-  桌面：flex gap；移动：2 列 w-28→w-48 响应式
-↓
-持仓明细表（6~7 列）
-  含当前比例 vs 目标比例的进度条（.bg-deep-purple 填充色）
-  点击表行展开单标的盈亏归因面板
-↓
-单标的归因面板（条件显示）
-  面积图 #chartAssetAnalysis + 侧边指标卡 + 交易明细表
-```
-
-#### 交易历史 `section-history`
-
-```
-后端升级提示 Banner（版本不足时条件显示）
-↓
-标题行 + "一键隐藏" 按钮（.btn-toggle-sensitive）
-  云端模式下按钮禁用（始终隐藏）
-↓
-5 格交易汇总统计
-  入金 / 出金 / 佣金 / 资金利用率（.champagne-gold 强调）/ 周期切换（.sum-period-btn）
-  移动端：最后一格独占整行
-↓
-子标签切换（出入金记录 / 交易明细）
-  .tab-active = 金色下划线 + 深紫文字
-↓
-数据表格（#tableFund / #tableTrades）
-  可排序表头、编辑/删除操作列
-  云端模式：.cloud-hide-col 列隐藏
-  移动端：.col-shares / .col-avg 等次要列隐藏
-```
-
-#### 模型信号 `section-signals`（决策中心）
-
-```
-预警 Banner（下行强补信号时条件显示，.priority-high）
-↓
-标题 + 版本号 v1.3.1 + 更新时间
-↓
-一句话决策摘要（渐变紫色大卡片，background: linear-gradient(135deg, #4A3D7C, #6B5CA5)）
-↓
-指标区（.zone-group，全宽）
-  ├─ 大盘现状（4 格卡片：指数/VIX/QQQM 仓位/备弹池）
-  ├─ 分位数引擎（6 格：各标的当前分位 + 信号颜色）
-  └─ 风险预算（R→K→T 链路数值展示）
-↓
-三列横排（.zone-row-3，桌面 3 等分，移动端堆叠）
-  ├─ 投弹区（.zone-c-red 红色左边线）
-  │   触发预警列表 + 备弹池健康度进度条 + 投弹预估金额
-  ├─ 定投区（.zone-c-teal 青绿左边线）
-  │   月投仪表盘（已投/计划/剩余）+ 下次定投时间
-  └─ 风控区（.zone-c-gold 金色左边线）
-      QQQM 仓位熔断状态 + Put 保险建议
-```
-
-`.zone-row-3` 在 `≥1024px` 时生效 `grid-template-columns: repeat(3, 1fr)`。
-
-#### 策略复盘 `section-review`
-
-```
-主导航子 Tab（实盘复盘 / 历史回测 / 前瞻压测，.tab-active = 金色下划线 + 深紫字）
-↓
-【实盘复盘】
-  周期切换按钮组（1 月 / 1 季 / 全部，激活状态：深紫底白字）
-  ↓
-  5 格指标卡片
-    纪律分 / 合规分 / 超额收益 / 投弹效率 / 安全系数
-    每格含数值 + 趋势箭头 + 评语
-  ↓
-  AI 反思助手结论文本（带结论分级标识）
-  ↓
-  参数调整建议
-    当前参数展示 + 偏差警告 + "立即调整" 操作按钮
-↓
-【历史回测】（静态数据 ./data/backtest/v1.3.1-*.json，无敏感字段）
-  窗口切换（10 年 / 20 年 / 30 年，样式同 .sum-period-btn）
-  ↓
-  元信息横幅 .priority-low（标的、区间、初始资金、费率、滑点）
-  ↓
-  核心 5 格 .returns-card（累积收益 / 年化 / 最大回撤 / 夏普 / 最终资金）
-  ↓
-  次要 4 格（胜率 / 盈亏比 / 交易次数 / Alpha·Beta）
-  ↓
-  净值曲线 #chartBacktestNav（区间：全部 / 近 5 年 / 近 1 年；坐标：线性 / 对数）
-  ↓
-  回撤走势 #chartBacktestDrawdown + Top-3 回撤事件卡片（与首页回撤卡片样式一致）
-  ↓
-  交易明细分页表 + 下载 CSV
-↓
-【前瞻压测】（`#review/stress`，懒加载：点「运行压力测试」后请求 `/api/stress-test`）
-  标题 + "运行压力测试" 按钮（主按钮样式）
-  ↓
-  极端情景结果（QQQ/VIX 情景、各标的冲击、投弹触发模拟、生存评估）
-  ↓
-  蒙特卡洛概率分布（canvas #chartMonteCarlo、分位数网格）
-```
+- **单行机构顶部栏（`header`）**：左侧 Logo + `天府 v2.0 GMAS` + `V2.0` 徽章；中间横向主导航（5 个 Tab：`收益概览 / 资产配置 / 交易历史 / 模型信号 / 策略复盘`，活跃态底部 `2.5px solid #C5A858` 金线）；右侧集成 `行情基准日` / `数据版本` / `模式` 状态胶囊、云端 `刷新数据` 按钮（仅 `github.io` 可见）、本地 `一键隐藏` 脱敏开关、以及 `夜间` 切换按钮。
+- **主容器（`container-main`）**：桌面端 `max-width: 1360px` 居中，水平 `px-4`。
+- **移动端底部 Tab Bar（`<640px`）**：固定底部 `5` 项图标+短标签（`收益 / 配置 / 交易 / 信号 / 复盘`），安全区适配 `env(safe-area-inset-bottom)`，活跃态香槟金高亮与顶部金线。
+- **Hash 路由**：保留 `#returns`、`#allocation`、`#history/{fund|trades}`、`#signals`、`#review/{live|backtest|stress|archive}`（旧书签 `#stress` 自动重定向 `#review/stress`）。
 
 ---
 
-## 5. 组件规范
+## 5. 五大主页面规范
 
-### 5.1 卡片
+### 5.1 收益概览 `section-returns`
 
-`.returns-card` / `.zone-group`
+1. **Page Header**：标题 `收益概览` + `口径说明` 按钮 + `HWM 历史新高` 徽章（满足条件时显示）；右侧 `时期` 下拉（全部账本 / v2.0 GMAS 时期 / v1.3.1 历史时期）+ 分段周期切换（`1D / MTD / YTD / 1Y / ALL`）。
+2. **4 格个人财富 Hero 卡片（`#returnsCards`）**：
+   - `账户总净值 (NLV)`（本地展示净值，云端/脱敏显示 `***`）
+   - `区间净盈亏`（当前所选周期净盈亏，受脱敏控制）
+   - `区间收益率`（**单一主收益率卡片**，移除双卡并列 TWR/MWRR 干扰；副行直接对比同期 `QQQ` 与超额收益）
+   - `GMAS 档位 & 纳指名义敞口`（`2×QLD + QQQM`，预切盘标注“预计”）
+3. **同轴双窗格主图卡**：仅保留 **`QQQ` 基准**（彻底移除 `60/25/15 基准` 与 `同现金流定投` 切换按钮）；实盘存在理论序列时提供 `GMAS 理论组合` 勾选框。上窗格为累计收益率曲线，下窗格为同时间轴水下回撤曲线（`#chartDrawdown`），下方紧凑排列 Top-3 最大回撤事件卡片。
+4. **风险指标 + 五资产框架归因（双列）**：
+   - 左侧 6 格风险调整收益指标（最大回撤 / 夏普 / 索提诺 / 阿尔法 / 贝塔 / 卡玛），统一相对 `QQQ 基准`，无风险利率随时期自动披露 `IRX`（GMAS）或 `DGS1`（全账本/旧时期）。
+   - 右侧 **五资产框架分布与快捷归因**（`QLD / QQQM / BRK.B / IAU / BOXX` 水平条，点击任意资产跳转至「资产配置」并展开该标的曲线与买卖点；旧版“月投压舱石 / 投弹加速器”主视觉彻底退出；旧时期辅助拆解仅作克制角标注释）。
+5. **月度收益热力矩阵**：仅对比 `账户组合` 与 `QQQ 基准`，自然月复利汇总，右侧全年列加粗描边。
 
-```css
-background: #fff;
-border-radius: 12px;
-box-shadow: 0 2px 12px rgba(74, 61, 124, 0.08);
-border: 2px solid transparent;
-```
+### 5.2 资产配置 `section-allocation`
 
-高亮状态 `.card-highlight`：`border: 2px solid var(--deep-purple)`。
+1. **3 格漂移与合规卡**：
+   - `五资产总漂移 ΔW = Σ|目标 − 实际|`（五只证券求和、不除以 2，固定死区 `8.00%`）
+   - `纳指名义敞口 (2×QLD + QQQM)`（对比目标敞口）
+   - `QLD 主动上限监控 (MAX 40%)`（自然涨破 40% 仅提示不强卖）
+   - 预切盘无正式定档时，右上角提供 `预览监控候选档目标权重` 切换（仅影响参考展示，不改变正式定档状态）。
+2. **双环图 + 持仓 Blotter 并排（4 / 8 栅格）**：
+   - 左侧 `conic-gradient` `.ring` 双环对比（当前持仓 vs 目标配置），下方资产色点图例。
+   - 右侧 6 行账本表（`QLD / QQQM / BRK.B / IAU / BOXX / 纯现金`），保留核心列顺序 **资产 | 实际 | 目标 | 偏离 | ±8% 死区标尺 | 最新价 | 股数* | 市值***（`股数`/`市值` 带 `.cloud-hide-col`）。点击任意证券行高亮并展开下方单标的归因面板（纯现金不可点击）。
+3. **单标的周期曲线与买卖点归因面板（`#assetAnalysisPanel`）**：
+   - 顶部显示标的、收盘价、VWAC 均价（云端/脱敏隐藏）、图例（`▲ 买入` / `▼ 卖出`）与 **`3M / 6M / 1Y / ALL` 区间切换**、资产快捷胶囊与 `收起` 按钮。
+   - 左侧 Chart.js 价格曲线 + VWAC 虚线 + 真实 `▲ 买入`（基于 `buy_points`）与 `▼ 卖出`（基于公开 `trades` 同标的卖出记录）散点标记；支持点击标记查看成交快照。
+   - 右侧 3 格侧边指标（Yield on Cost、目标缺口、最大持仓压力；云端仅显示公开现价与成本已隐藏）。
+   - 下方逐笔成交归因明细表。
 
-### 5.2 按钮
+### 5.3 交易历史 `section-history`
 
-| 类型 | 样式 | 最小尺寸 |
-|------|------|----------|
-| 主操作按钮 | 深紫底（`#4A3D7C`）白字，`rounded-lg px-4 py-2` | 高度 ≥36px（移动端触达保障）|
-| 次要按钮 | 白底深紫描边（`border border-[#4A3D7C] text-[#4A3D7C]`），`rounded-lg px-4 py-2` | 高度 ≥36px |
-| 切换/标签按钮 | 激活：深紫底白字；未激活：白底深紫文字 | 高度 ≥32px |
-| 危险按钮（删除）| 红底（`bg-red-500`）白字或白底红色描边 | 高度 ≥32px |
-| 图标按钮 | 透明底，hover 浅紫背景，图标色继承 | 最小 32×32px |
+1. **Header 控区**：账本时期选择（`#tradeEra`）+ 汇总周期按钮（`全部 / 本年 / 本月`）。
+2. **4 格资金汇总卡**：累计总入金*、累计总出金*、净投入本金 & 佣金*、风险仓位利用率（非 BOXX 证券市值 ÷ 净值）。
+3. **交易活跃度日历热力图**：本地非脱敏按交易金额着色，云端/脱敏按成交笔数着色。
+4. **Blotter 账本卡**：
+   - 子标签：`交易明细` / `出入金记录`（云端隐藏出入金子标签）。
+   - 本地工具按钮：`+ 添加交易`、`智能粘贴`、`同步分红/拆股` / `+ 添加出入金`。
+   - **完整筛选栏**：标的下拉 + **方向下拉（全部 / 买入 / 卖出）** + **交易类别（用途）多选胶囊栏**（`全部 / 再平衡 / 定投 / 现金管理 / 分红 / 合股拆股`；在 `全部` 与 `v1.3.1` 时期兼容显示 `历史投弹 (v1)`、`投机 (v1)`，切换至 `v2.0 GMAS 时期` 自动隐藏）。
+   - 表格列严格遵循云端双保险：`股数`、`佣金(USD)`、`总额(USD)`、`管理` 均带 `.cloud-hide-col`；价格保留明文；可选显示本地 GMAS 批次关联胶囊（信号月、调仓原因、批次 ID、状态）。
+   - 底部筛选小计栏：当前展示笔数（及本地非脱敏佣金小计）。
 
-### 5.3 表格
+### 5.4 模型信号 `section-signals`
 
-```
-表头（thead th）：background: var(--light-purple-bg)；color: var(--deep-purple)；font-weight: 600
-行 hover：background: rgba(245, 243, 251, 0.8)
-边框：border-b 淡灰分隔线
-内边距：px-3 py-2（桌面）；px-2 py-1.5（移动端）
-```
+1. **双态顶部卡**：
+   - 左卡（`.hero`）：`最近正式定档 (CONFIRMED REGIME)`，显示档位、场景、执行日、执行状态及是否允许执行；预切盘提示等待 `2026-12-31` 收盘锁定与分界日。
+   - 右卡：`监控候选（预计值）`，显示基准日、质量状态、`Macro_H` 总分、采集中时间与 5 格 `预计目标配置` 权重卡片。
+2. **四档 5 分支优先级判定瀑布**：依据实时 `flags` 动态高亮当前命中分支（`1. G4 急性危机` → `2. G3 确认熊市` → `3. G1 杠杆安全` → `4. G2 利率冲击` → `5. G2 常规`）。
+3. **五维计算 Telemetry（`.dims`）**：1 张 `门禁 · 趋势与双锚` + 4 张加权宏观子分（`波动 P_vol 30%` / `信用 P_cred 30%` / `利率 P_rate 20%` / `广度 P_brd 20%`），带进度条与可折叠 `<details>` 数值/公式细则。
+4. **执行台 / 只读提示**：
+   - 本地模式：三步式调仓执行单（`01 资金核对` → `01/02 先卖后买明细 + 复制指令` → `03 资金与残余漂移复核`）、沙盒增量资金推演（不入账）与折叠业务设置（固定死区 `8%`）。
+   - 云端模式：只读提示卡片与跳转 `v1.3.1 历史归档` 入口，零表单零执行按钮。
+5. **正式月末历史折叠区** + 归档跳转链接。
 
-**移动端列隐藏策略**（按优先级）：
+### 5.5 策略复盘 `section-review`（完整 4 子页）
 
-| 优先级 | 列类型 | 处理方式 |
-|--------|--------|----------|
-| 必须显示 | 日期、标的/金额、核心数值 | 始终显示 |
-| 可隐藏 | 股数（.col-shares）、成本（.col-avg）、佣金（.col-commission）| `hidden sm:table-cell` |
-| 按需隐藏 | 操作列（.cloud-hide-col）| 云端模式 `display: none` |
+子标签条支持横向滚动无滚动条：`GMAS 实盘复盘` / `GMAS 20年回测` / `极端情景与蒙特卡洛压测` / `v1.3.1 历史归档`。
 
-### 5.4 弹窗（Modal）
-
-3 个弹窗：出入金（`#modalFund`）、交易（`#modalTrade`）、智能粘贴（`#modalSmartPaste`）
-
-```
-遮罩：fixed inset-0 bg-black/50 z-50
-面板：bg-white rounded-xl shadow-xl
-  桌面：max-w-md（出入金）/ max-w-lg（交易）/ max-w-2xl（智能粘贴）
-  移动：w-[calc(100%-2rem)]，接近满屏
-内边距：p-6
-关闭：右上角 × 按钮 + 遮罩点击关闭
-```
-
-### 5.5 Tooltip（信息气泡）
-
-`.info-tip` + `.info-tip-text`
-
-```
-触发：hover（桌面）
-气泡：暗色底 #2d2a3e，白字，font-size: 11px，line-height: 1.5
-内边距：6px 10px，border-radius: 6px
-位置：向上弹出（bottom: calc(100% + 6px)），水平居中
-箭头：下三角，border-top-color: #2d2a3e
-移动端：max-width: 220px 自动换行
-```
-
-### 5.6 优先级左边线
-
-| 类 | 颜色 | 用途 |
-|----|------|------|
-| `.priority-high` | `border-left: 4px solid var(--down-red)` | 红色：高优先级信号、重要警示 |
-| `.priority-mid` | `border-left: 4px solid var(--champagne-gold)` | 金色：中优先级信号 |
-| `.priority-low` | `border-left: 4px solid #2d8a5e` | 绿色：低优先级、正常状态 |
-
-### 5.7 Zone 区域色标
-
-| 类 | 颜色 | 区域 |
-|----|------|------|
-| `.zone-c-red` | `border-left: 4px solid var(--down-red)` | 投弹区 |
-| `.zone-c-teal` | `border-left: 4px solid #0d9488` | 定投区 |
-| `.zone-c-gold` | `border-left: 4px solid var(--champagne-gold)` | 风控区 |
-| `.zone-c-purple` | `border-left: 4px solid var(--deep-purple)` | 指标区 |
-
-### 5.8 进度条
-
-```
-容器：bg-gray-200 rounded-full h-2（或 h-1.5）
-填充：bg-[var(--deep-purple)] rounded-full，width 由 JS 动态设置
-特殊：备弹池健康度进度条随值变色（绿/黄/红）
-```
-
-### 5.9 Loading / 空状态
-
-- **加载中**：Section 内容区显示旋转图标（Font Awesome `fa-spinner fa-spin`）+ "加载中..."
-- **加载失败**：红色警示文字 + 错误信息摘要
-- **空数据**：灰色辅助文字说明（如"暂无交易记录"）
+1. **GMAS 实盘复盘**：
+   - 预切盘（`not_started=true`）：隐藏无效周期筛选按钮，展示 **预切盘准备就绪** 引导卡（3 步进度清单 + 跳转 20 年回测 / 压测 / 归档按钮）。
+   - 实盘期：周期筛选按钮（本月 / 本季 / 本年 / 近一年 / 全部）+ 关键 KPI 网格（账户 TWR / 跟踪差 / 执行纪律 / 死区免交易率 / 换挡与批次 / 未关联交易 / 本地净值与费用）+ 正式档位与执行对账表 + 成交归因表（云端隐藏明细）。
+2. **GMAS 20年回测（`#gmFamily`）**：
+   - 顶部元信息与 `一次性投入 / 持续月度入金` 切换（同步 `#gmFlow`）；
+   - 4 张核心指标卡（年化复合收益 CAGR / 最大回撤 / 年化波动率 / 总调仓次数）；
+   - 归一化净值曲线（`家庭稳健版` vs `QQQ` vs `QLD`，支持线性/对数坐标切换）；
+   - 早期历史代理区间披露卡（`QQQM` / `BOXX` / `HYG`）；
+   - 月末实际权重表（数值严格右对齐）+ 模拟调仓明细表。
+3. **极端情景与蒙特卡洛压测（`#reviewStressPanel`）**：
+   - 完整 **7 大固定持仓情景冲击矩阵热力表**（`当前持仓 / G1 / G2 / G3 / G4`，负红正绿浅底着色）；
+   - **30 交易日联合区块蒙特卡洛区间带可视化**（`P05 ~ P95` 渐变彩带 + `P50` 中位紫线 + `CVaR 尾损` 红圆点）；
+   - 完整分位数明细表（`联合路径分布`）。
+4. **v1.3.1 历史归档**：
+   - 只读冻结横幅（截止日、来源、完整性）；
+   - 4 张摘要卡（v1.3.1 时期收益率 / 历史投弹笔数 / 备弹池已用比例 / 备弹池余额*）；
+   - 信号时间线倒序表；
+   - 静态历史回测（`10y / 20y / 30y`）统一应用冷石板风格。
 
 ---
 
-## 6. 响应式策略
+## 6. 弹窗与云端隐私双保险
 
-| 断点 | Tailwind 前缀 | 行为 |
-|------|---------------|------|
-| `<640px`（移动端）| - | 隐藏 Header 导航 → 底部 Tab Bar；卡片 2 列；图表高度压缩；表格隐藏次要列并紧缩 padding；弹窗近满屏；按钮最小高度 36px |
-| `640px–1023px`（平板）| `sm:` | Tailwind sm 响应式栅格生效 |
-| `≥1024px`（桌面）| `lg:` | container-main 1280px 居中；决策中心三列布局（`.zone-row-3` grid）|
-
-### 移动端特殊处理
-
-```css
-/* Tab Bar 留空间 */
-body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-
-/* 图表高度压缩 */
-@media (max-width: 640px) {
-  .h-80 { height: 200px; }
-  .h-48 { height: 140px; }
-  .h-64 { height: 180px; }
-}
-```
-
-- 策略驱动力归因栅格移动端降为单列（`grid-cols-1`）
-- 交易汇总统计最后一格独占整行（`col-span-2`）
-- 双饼图移动端宽度 `w-28`（72px），桌面 `sm:w-48`（192px）
-
----
-
-## 7. 云端模式 UI 差异
-
-| 特性 | 本地模式 | 云端模式 |
-|------|----------|----------|
-| 金额/股数列 | 可显示/隐藏 | 默认隐藏（`__sensitiveHidden = true`）|
-| 操作列（.cloud-hide-col）| 显示（编辑/删除按钮）| 隐藏（`display: none`）|
-| "一键隐藏" 按钮 | 可点击切换 | 点击无效（数据始终隐藏）|
-| 新增/编辑/删除弹窗 | 可用 | 不展示触发入口 |
-| 数据来源 | `/api/*` Flask | `./data/computed/*.json` 静态文件 |
+- **弹窗**：`modalMethodology`（V2.0 口径说明）、`modalFund`（出入金）、`modalTrade`（2 列栅格 + GMAS 批次关联字段组）、`modalSmartPaste`（智能粘贴与解析预览）、`modalGhPat`（云端手动触发刷新 Token）。
+- **云端双保险（`github.io`）**：
+  1. 初始化与 `doInit()` 均强制 `window.__sensitiveHidden = true`，隐藏切换开关、新增/编辑/删除/同步按钮与出入金子标签。
+  2. `.cloud-hide-col` 通过 `html.cloud-mode .cloud-hide-col { display: none !important; }` 统一覆盖表头与异步单元格。
+  3. 交易价格保持明文，股数/佣金/总额/成本均价/净值走 `_m()` / `_usd()` 并与后端 `engines/gmas_public.py` + `public_gate.py` 脱敏一致。

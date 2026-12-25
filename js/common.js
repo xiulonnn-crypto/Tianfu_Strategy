@@ -4,8 +4,8 @@
 
     // ========== 状态 ==========
     let currentPeriod = '1y';
-    let chartCompareMode = 'qqq';  // 'bench' | 'qqq' | 'dca' | 'all'
-    let heatmapCompareMode = 'selected';  // 'selected' | 'all'
+    let chartCompareMode = 'qqq';  // V2 锁定仅对比 QQQ 基准
+    let heatmapCompareMode = 'selected';
     let chartReturns = null;
     let chartAllocation = null;
     let chartRiskAllocation = null;
@@ -17,41 +17,66 @@
     let tradeEditIndex = null;
     let returnsOverview = null; // { cards, chart }
     let allocationList = [];   // 资产配置列表，由 /api/allocation 拉取
+    let allocationTotalValue = null;
     let allocationDataAsOf = '';  // 价格基准日
     let chartSignalHistory = null;
+    let gmSignalsCache = null;
+
+    function _tfVar(name, fallback) {
+      try {
+        var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        return v || fallback;
+      } catch (e) { return fallback; }
+    }
+    function _isDarkTheme() {
+      return document.documentElement.getAttribute('data-theme') === 'dark';
+    }
 
     function updateGlobalStatusBar(opts) {
       opts = opts || {};
       var timeEl = document.getElementById('globalStatusTime');
       var verEl = document.getElementById('globalStatusVersion');
       var modeEl = document.getElementById('globalStatusMode');
+      var mobTime = document.getElementById('mobileStatusTime');
+      var mobMode = document.getElementById('mobileStatusMode');
+      var asOf = opts.dataAsOf || '--';
       if (timeEl) {
-        var asOf = opts.dataAsOf || '--';
-        timeEl.innerHTML = '<span class="global-status-dot" style="background:#7CFC9B;"></span>行情基准日：' + asOf;
+        timeEl.innerHTML = '<span class="global-status-dot" style="background:#34D399;"></span>行情基准日：' + asOf;
+      }
+      if (mobTime) {
+        mobTime.innerHTML = '<span class="global-status-dot" style="background:#34D399;"></span>基准日 ' + asOf;
       }
       if (verEl) {
         var ver = window.__cloudDataVersion || window.__localDataVersion || opts.version || '--';
-        verEl.innerHTML = '<i class="fas fa-database" style="opacity:.85;margin-right:4px;"></i>数据版本：' + ver;
+        verEl.innerHTML = '<i class="fas fa-database" style="opacity:.8;"></i>数据版本：' + ver;
       }
       if (modeEl) {
         if (window.__acceptanceReadOnly) {
           modeEl.textContent = '只读验收模式';
+          if (mobMode) mobMode.textContent = '只读验收';
         } else if (window.__isCloudMode) {
-          modeEl.innerHTML = '<i class="fas fa-lock" style="opacity:.85;margin-right:4px;"></i>云端只读 · 金额脱敏';
+          modeEl.innerHTML = '<i class="fas fa-lock" style="opacity:.85;"></i>云端只读 · 金额脱敏';
+          if (mobMode) mobMode.textContent = '云端只读 ($***)';
         } else {
-          modeEl.innerHTML = '<i class="fas fa-unlock" style="opacity:.85;margin-right:4px;"></i>本地全功能模式';
+          modeEl.innerHTML = '<i class="fas fa-unlock" style="opacity:.85;"></i>本地全功能模式';
+          if (mobMode) mobMode.textContent = '本地全功能';
         }
       }
     }
 
     function _heatColor(v) {
-      if (v === null || v === undefined) return '#fafafa';
-      var max = 12, t = Math.max(-1, Math.min(1, v / max));
+      if (v === null || v === undefined) return _tfVar('--tf-subtle', '#F1F5F9');
+      var dark = _isDarkTheme();
+      var max = 10, t = Math.max(-1, Math.min(1, v / max));
       function mix(a, b, f) {
         return 'rgb(' + a.map(function(x, i) { return Math.round(x + (b[i] - x) * f); }).join(',') + ')';
       }
-      if (t >= 0) return mix([243, 243, 243], [45, 138, 94], t);
-      return mix([243, 243, 243], [214, 69, 69], -t);
+      if (dark) {
+        if (t >= 0) return mix([30, 41, 59], [13, 122, 95], Math.min(1, t * 0.85 + 0.15));
+        return mix([30, 41, 59], [185, 28, 28], Math.min(1, -t * 0.85 + 0.15));
+      }
+      if (t >= 0) return mix([236, 253, 245], [167, 243, 208], Math.min(1, t * 0.9));
+      return mix([254, 242, 242], [254, 202, 202], Math.min(1, -t * 0.9));
     }
 
     function renderMonthlyHeatmap(data) {
@@ -82,36 +107,37 @@
         });
       }
       var chart = returnsOverview && returnsOverview.chart && returnsOverview.chart.since;
-      var sourceMap = { bench: ['60/25/15', 'bench'], qqq: ['QQQ', 'qqq'], dca: ['DCA', 'dca'] };
-      var modes = heatmapCompareMode === 'all' ? ['bench', 'qqq', 'dca'] : [chartCompareMode];
-      var rows = portfolioRows.map(function(r) { return Object.assign({}, r, { year: '组合 · ' + r.year }); });
-      modes.forEach(function(mode) {
-        var source = sourceMap[mode];
-        if (source && chart) rows = rows.concat(rowsFromSeries(source[0], chart[source[1]], chart.dates));
-      });
+      var rows = portfolioRows.map(function(r) { return Object.assign({}, r, { year: '账户组合 · ' + r.year }); });
+      if (chart && Array.isArray(chart.qqq) && chart.qqq.length) {
+        rows = rows.concat(rowsFromSeries('QQQ 基准', chart.qqq, chart.dates));
+      }
       if (!rows.length) {
-        tbl.innerHTML = '<tbody><tr><td class="text-sm" style="color:var(--benchmark-gray);">暂无数据</td></tr></tbody>';
+        tbl.innerHTML = '<tbody><tr><td class="text-xs p-2" style="color:var(--tf-text3);">暂无数据</td></tr></tbody>';
         return;
       }
       var months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
-      var head = '<thead><tr><th class="heat-year">年份</th>';
+      var head = '<thead><tr><th class="heat-year">序列 · 年份</th>';
       months.forEach(function(m) { head += '<th>' + m + '</th>'; });
-      head += '<th style="color:var(--deep-purple);">全年</th></tr></thead>';
+      head += '<th style="color:var(--tf-brand);">全年</th></tr></thead>';
       var body = '<tbody>';
       rows.forEach(function(row) {
         body += '<tr><td class="heat-year">' + row.year + '</td>';
         (row.months || []).forEach(function(v) {
           if (v === null || v === undefined) {
-            body += '<td class="heat-cell" style="background:#fafafa;color:#ccc;">·</td>';
+            body += '<td class="heat-cell" style="background:var(--tf-subtle);color:var(--tf-text3);">·</td>';
           } else {
-            body += '<td class="heat-cell" style="background:' + _heatColor(v) + ';">' + (v > 0 ? '+' : '') + Number(v).toFixed(1) + '</td>';
+            var num = Number(v);
+            var txtCol = num >= 0 ? 'var(--tf-pos)' : 'var(--tf-neg)';
+            body += '<td class="heat-cell" style="background:' + _heatColor(num) + ';color:' + txtCol + ';">' + (num > 0 ? '+' : num < 0 ? '−' : '') + Math.abs(num).toFixed(1) + '</td>';
           }
         });
         var ytd = row.ytd;
         if (ytd === null || ytd === undefined) {
-          body += '<td class="heat-cell" style="background:#fafafa;color:#ccc;">·</td>';
+          body += '<td class="heat-cell" style="background:var(--tf-subtle);color:var(--tf-text3);border:1px solid var(--tf-border-strong);">·</td>';
         } else {
-          body += '<td class="heat-cell" style="background:' + _heatColor(ytd / 2) + ';color:' + (ytd >= 0 ? '#1b5e3a' : '#8a1f1f') + ';">' + (ytd > 0 ? '+' : '') + Number(ytd).toFixed(1) + '</td>';
+          var yNum = Number(ytd);
+          var yCol = yNum >= 0 ? 'var(--tf-pos)' : 'var(--tf-neg)';
+          body += '<td class="heat-cell" style="background:' + _heatColor(yNum / 2) + ';color:' + yCol + ';border:1px solid var(--tf-border-strong);">' + (yNum > 0 ? '+' : yNum < 0 ? '−' : '') + Math.abs(yNum).toFixed(1) + '</td>';
         }
         body += '</tr>';
       });
@@ -142,7 +168,9 @@
       });
       var useAmount = !window.__isCloudMode && !window.__sensitiveHidden;
       if (note) note.textContent = useAmount ? '色深 = 当日交易金额（本地）' : '色深 = 当日交易笔数（云端/脱敏）';
-      var colors = ['#ebedf0', '#c9c0e3', '#9b8bc9', '#6b5ca5', '#4A3D7C'];
+      var colors = _isDarkTheme()
+        ? ['#1E293B', '#4338CA', '#6366F1', '#818CF8', '#9484F2']
+        : ['#E2E8F0', '#DDD6FE', '#A697DF', '#6F5BB5', '#3B2E68'];
       var dates = Object.keys(byDate).sort();
       if (!dates.length) { grid.innerHTML = '<span class="text-xs" style="color:var(--benchmark-gray);">暂无交易</span>'; return; }
       var start = new Date(dates[0]);

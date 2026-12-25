@@ -2,36 +2,35 @@
     var __lazyLoaded = { signals: false, review: false };
     let gmReviewMode = 'live', gmRequest = 0, gmFamilyChart;
     const gmLive = document.getElementById('reviewLivePanel');
-    gmLive.firstElementChild.style.flexWrap='wrap';
-    while (gmLive.childElementCount > 1) gmLive.lastElementChild.remove();
-    gmLive.insertAdjacentHTML('beforeend','<div id="gmReview"></div>');
-    gmLive.insertAdjacentHTML('afterend','<div class="hidden" id="gmFamily"></div>');
     const gmStress = document.getElementById('reviewStressPanel');
-    gmStress.replaceChildren();
     const grEscape = value => String(value ?? '—').replace(/[&<>"']/g,
       c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const grPct = n => Number.isFinite(n) ? n.toFixed(2)+'%' : '—';
-    const grCard = (title,content) => '<div class="rounded-xl bg-white p-4 mb-4 text-sm shadow-sm">'+
-      '<h3 class="font-semibold mb-3" style="color:var(--deep-purple)">'+grEscape(title)+'</h3>'+content+'</div>';
-    const grTiles = rows => '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">'+rows.map(([k,v])=>
-      '<div class="rounded-xl bg-white p-3 shadow-sm"><div class="text-xs text-slate-500">'+grEscape(k)+
-      '</div><div class="mt-1 font-semibold" style="color:var(--deep-purple);overflow-wrap:anywhere">'+grEscape(v)+'</div></div>').join('')+'</div>';
-    function grTable(head,rows) {
-      if (!rows.length) return '<p class="text-slate-500">暂无记录</p>';
-      return '<div style="overflow:auto;max-height:340px"><table class="w-full text-sm whitespace-nowrap">'+
-        '<thead style="position:sticky;top:0;background:#f4f2fa"><tr>'+head.map(k=>'<th class="p-2 text-left">'+grEscape(k)+'</th>').join('')+
-        '</tr></thead><tbody>'+rows.map(row=>'<tr class="border-b">'+row.map(v=>'<td class="p-2">'+grEscape(v)+'</td>').join('')+
+    const grPct = n => Number.isFinite(n) ? (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(2)+'%' : '—';
+    const grPctPlain = n => Number.isFinite(n) ? n.toFixed(2)+'%' : '—';
+    const grCard = (title,content) => '<div class="tf-card p-4 mb-4 text-xs">'+
+      '<h3 class="text-sm font-bold mb-2.5" style="color:var(--tf-text1)">'+grEscape(title)+'</h3>'+content+'</div>';
+    const grTiles = (rows, colsClass='grid-cols-2 lg:grid-cols-4') => '<div class="grid '+colsClass+' gap-3 mb-4 tf-num">'+rows.map(([k,v,col])=>
+      '<div class="tf-card p-3.5"><div class="text-[11px] font-semibold" style="color:var(--tf-text3)">'+grEscape(k)+
+      '</div><div class="mt-1 text-lg sm:text-xl font-bold text-left" style="color:'+(col||'var(--tf-text1)')+';overflow-wrap:anywhere">'+grEscape(v)+'</div></div>').join('')+'</div>';
+    function grTable(head,rows,rightFrom=1) {
+      if (!rows.length) return '<p class="text-xs" style="color:var(--tf-text3)">暂无记录</p>';
+      return '<div class="overflow-x-auto rounded-lg" style="border:1px solid var(--tf-border);max-height:360px"><table class="w-full text-xs tf-num whitespace-nowrap">'+
+        '<thead style="position:sticky;top:0;background:var(--tf-subtle)"><tr>'+head.map((k,i)=>'<th class="py-2 px-3 '+(i>=rightFrom?'text-right':'text-left')+'">'+grEscape(k)+'</th>').join('')+
+        '</tr></thead><tbody>'+rows.map(row=>'<tr class="border-b" style="border-color:var(--tf-border)">'+row.map((v,i)=>'<td class="py-2 px-3 '+(i>=rightFrom?'text-right':'text-left')+'">'+grEscape(v)+'</td>').join('')+
         '</tr>').join('')+'</tbody></table></div>';
     }
     function accountReviewTiles(r, live) {
       const valid = (!r?.status || r.status === 'ready') && !r?.reason
         && Number.isFinite(r?.real_twr) && r.real_twr >= -100
         && (r.real_mwrr == null || Number.isFinite(r.real_mwrr));
-      if (!valid) return [['账户收益','数据待核实']];
-      const rows = [['账户 TWR',grPct(r.real_twr)],['账户 MWRR',grPct(r.real_mwrr)]];
-      if (live) rows.push(['跟踪差',Number.isFinite(r.tracking_gap) ? r.tracking_gap.toFixed(2) : '—']);
+      if (!valid) return [['账户收益','数据待核实','var(--tf-warn)']];
+      const rows = [
+        ['账户 TWR', grPct(r.real_twr), r.real_twr >= 0 ? 'var(--tf-pos)' : 'var(--tf-neg)'],
+        ['账户 MWRR', grPct(r.real_mwrr), r.real_mwrr >= 0 ? 'var(--tf-pos)' : 'var(--tf-neg)'],
+      ];
+      if (live) rows.push(['理论跟踪差', Number.isFinite(r.tracking_gap) ? (r.tracking_gap >= 0 ? '+' : '−') + Math.abs(r.tracking_gap).toFixed(2) + '%' : '—', 'var(--tf-brand)']);
       if (!window.__isCloudMode && [r.nav,r.net_flow,r.pnl].every(Number.isFinite)) {
-        rows.push(['期末净值',_usd(r.nav)],['区间净入金',_usd(r.net_flow)],['区间盈亏',_usd(r.pnl)]);
+        rows.push(['期末净值',_usd(r.nav),''],['区间净入金',_usd(r.net_flow),''],['区间盈亏',_usd(r.pnl), r.pnl >= 0 ? 'var(--tf-pos)' : 'var(--tf-neg)']);
       }
       return rows;
     }
@@ -51,43 +50,73 @@
     async function loadStrategyReview(period='all') {
       if (!['live','archive'].includes(gmReviewMode)) return;
       const n=++gmRequest, panel=document.getElementById('gmReview');
+      const pBar=document.getElementById('reviewPeriodBar');
       panel.textContent='读取复盘数据…';
       try {
         if (gmReviewMode==='archive') {
+          if (pBar) pBar.classList.remove('hidden');
           const [meta,hist,res,rev]=await Promise.all(['meta','signal-history','reserve','review?period='+period]
             .map(key=>apiGet('/api/archive/v131/'+key)));
           if (n!==gmRequest) return;
-          panel.innerHTML=grCard('v1.3.1 只读归档 · 截至 '+(meta?.cutoff||'未知'),
-            (meta?.source==='frozen'?'冻结副本':'依据截止日前记录推导')+(meta?.complete?'':' · 归档不完整，缺项不补写')+
-            '<p class="mt-2">周期仅影响收益。备弹池和投弹次数为截止日累计，信号按日期倒序。</p>')+
-            grTiles([...accountReviewTiles(rev, false),
-              ['投弹笔数',res?.count],['备弹池已用',grPct(res?.pct)],['备弹池余额',_usd(res?.reserve_pool)]])+
-            grCard('信号时间线',grTable(['日期','来源','S','倍率 M','风险 RR','VIX','投弹信号'],
-              (hist?.entries||[]).slice().reverse().map(r=>[r.date,({recorded:'原始',reconstructed:'补算',derived:'推导'})[r.source]||'来源未知',
-                r.S,r.signal_M??r.M,r.RR,r.vix,grPct(r.bomb_signal_pct)])))+
-            grCard('v1.3.1 静态回测','旧版曲线按汇总收益缩放，非账户日度 TWR。');
+          const entries = (hist?.entries||[]).slice().reverse();
+          panel.innerHTML=
+            '<div class="tf-card p-3.5 mb-4 text-xs flex flex-wrap items-center justify-between gap-2" style="background:var(--tf-subtle);">'
+            + '<span class="font-semibold" style="color:var(--tf-text1);">🔒 v1.3.1 只读归档 · 截至 '+grEscape(meta?.cutoff||'未知')+'（'+(meta?.source==='frozen'?'冻结副本':'依据截止日前记录推导')+(meta?.complete?'':' · 归档不完整，缺项不补写')+'）</span>'
+            + '<span class="tf-num" style="color:var(--tf-text3);">recorded 信号 '+entries.length+' 条</span></div>'
+            + grTiles([...accountReviewTiles(rev, false),
+              ['历史投弹笔数',res?.count != null ? res.count+' 笔' : '—',''],
+              ['备弹池已用',grPctPlain(res?.pct),'var(--tf-gold-text)'],
+              ['备弹池余额',_usd(res?.reserve_pool),'']])
+            + grCard('信号时间线',grTable(['日期','来源','S','倍率 M','风险 RR','VIX','投弹信号'],
+              entries.map(r=>[r.date,({recorded:'原始',reconstructed:'补算',derived:'推导'})[r.source]||'来源未知',
+                r.S,r.signal_M??r.M,r.RR,r.vix,grPctPlain(r.bomb_signal_pct)]), 2));
           return;
         }
         const r=await apiGet('/api/gmas/review?period='+period);
         if (n!==gmRequest) return;
         if (!r || r.status!=='ready') {
-          panel.textContent=r?.not_started===true ? 'GMAS 实盘尚未开始 · 预计启用日期 '+r.start : '数据待核实 · 暂无有效的 GMAS 实盘复盘数据。';
+          if (r?.not_started===true) {
+            if (pBar) pBar.classList.add('hidden');
+            panel.innerHTML =
+              '<div class="tf-card p-6 space-y-4">'
+              + '<div class="flex flex-wrap items-center gap-2.5">'
+              + '<span class="text-xs px-2.5 py-1 rounded-full font-semibold" style="background:var(--tf-brand-soft);color:var(--tf-brand);border:1px solid var(--tf-brand);">预切盘准备就绪</span>'
+              + '<h3 class="text-base font-bold" style="color:var(--tf-text1);">GMAS 实盘复盘将于 '+grEscape(r.start||'2027-01-04')+' 切盘执行后自动开启</h3></div>'
+              + '<p class="text-xs leading-relaxed" style="color:var(--tf-text2);">GMAS 实盘尚未开始 · 预计启用日期 '+grEscape(r.start||'2027-01-04')+'（已自动隐藏无效周期筛选按钮）。月末收盘将自动锁定首个正式档位。</p>'
+              + '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-semibold">'
+              + '<div class="p-3 rounded-lg" style="background:var(--tf-pos-bg);color:var(--tf-pos);">✓ 1. V2.0 引擎与公开预计算已上线</div>'
+              + '<div class="p-3 rounded-lg" style="background:var(--tf-gold-bg);color:var(--tf-gold-text);">● 2. 待月末收盘确认首个正式档位</div>'
+              + '<div class="p-3 rounded-lg" style="background:var(--tf-subtle);color:var(--tf-text2);">○ 3. 待分界日核对资金执行首调</div></div>'
+              + '<div class="flex flex-wrap gap-2.5 pt-1">'
+              + '<button type="button" class="tf-btn-primary px-4 py-2 text-xs" onclick="window.__reviewSubTab && window.__reviewSubTab(\'backtest\')">查看 GMAS 20年家庭版回测 →</button>'
+              + '<button type="button" class="tf-btn-outline px-4 py-2 text-xs" onclick="window.__reviewSubTab && window.__reviewSubTab(\'stress\')">查看 7 大极端情景与蒙特卡洛压测 →</button>'
+              + '<button type="button" class="tf-btn-outline px-4 py-2 text-xs" onclick="window.__reviewSubTab && window.__reviewSubTab(\'archive\')">查阅 v1.3.1 历史归档 →</button>'
+              + '</div></div>';
+          } else {
+            if (pBar) pBar.classList.remove('hidden');
+            panel.innerHTML = grCard('GMAS 实盘复盘', '<p class="text-xs" style="color:var(--tf-warn);">数据待核实 · 暂无有效的 GMAS 实盘复盘数据（执行纪律：未知）。</p>');
+          }
           return;
         }
+        if (pBar) pBar.classList.remove('hidden');
         const names={cash_fill:'增量补缺',initial_transition:'首次切换',gear_change:'换挡',exit:'退出',hold:'死区内',drift:'越界'};
         const states={completed:'完成',partial:'部分',deferred:'顺延',exception:'异常',skipped:'跳过'};
-        panel.innerHTML=grCard('GMAS 实盘 · '+r.start+' 至 '+r.end,
-          (r.waiting_confirmation?'等待正式定档 · ':'')+'跟踪差为账户 TWR 减理论组合回报（百分点）。理论组合用执行日收盘价、碎股与单边 5bp 模拟，缺行情不比较。')+
-          grTiles([...accountReviewTiles(r, true),
-            ['执行纪律',r.discipline_score==null?'未知':grPct(r.discipline_score)],['换挡次数',r.switches],
-            ['执行批次',r.batches],['死区免交易率',grPct(r.hold_pct)],['平均漂移',grPct(r.avg_drift==null?null:100*r.avg_drift)],
-            ...['定投','投弹','再平衡'].map(k=>[k+'笔数',r.counts?.[k]]),['未关联交易',r.unlinked],['费用',_usd(r.fees)]])+
-          grCard('执行依据','有效决策中命中死区的比例为免交易率。已完成或按死区跳过的次数占应核对次数的比例为执行纪律。缺少执行证据时为未知。未关联交易需逐笔核对是否计划外。')+
-          (window.__isCloudMode?'':grCard('正式档位与执行',grTable(['执行日','档位','决策','漂移','执行','关联记录'],
+        panel.innerHTML=
+          '<div class="text-xs mb-3" style="color:var(--tf-text2);">实盘区间：'+grEscape(r.start)+' 至 '+grEscape(r.end)+' · '
+          +(r.waiting_confirmation?'等待正式定档 · ':'')+'理论组合按执行日收盘价、碎股与单边 5bp 核算。</div>'
+          + grTiles([...accountReviewTiles(r, true),
+            ['执行纪律',r.discipline_score==null?'未知':grPctPlain(r.discipline_score),''],
+            ['死区免交易率',grPctPlain(r.hold_pct),'var(--tf-brand)'],
+            ['换挡 / 执行批次',(r.switches??0)+' / '+(r.batches??0),''],
+            ['平均漂移',grPctPlain(r.avg_drift==null?null:100*r.avg_drift),''],
+            ['未关联交易',r.unlinked != null ? r.unlinked+' 笔' : '—', r.unlinked ? 'var(--tf-warn)' : 'var(--tf-pos)'],
+            ...(window.__isCloudMode ? [] : [['费用',_usd(r.fees),'']]),
+          ], 'grid-cols-2 lg:grid-cols-5')
+          + (window.__isCloudMode?'':grCard('正式月末档位与执行批次对账表',grTable(['执行日','档位迁移','决策原因','定档漂移','执行状态','关联记录'],
             (r.snapshots||[]).map(s=>[s.date,(s.previous||'—')+' → '+s.gear,names[s.reason]||'未知',
-              grPct(s.drift==null?null:s.drift*100),states[s.status]||'未知',Object.keys(s.refs).map(i=>'#'+i).join(' ')||'—'])))+
-            grCard('成交归因',grTable(['记录','日期','标的','方向','类型','佣金','执行批次'],(r.records||[]).map(t=>
-              ['#'+t.index,t.date,t.symbol,t.action,t.type,_usd(t.commission),t.batch_id||'未关联']))));
+              grPctPlain(s.drift==null?null:s.drift*100),states[s.status]||'未知',Object.keys(s.refs).map(i=>'#'+i).join(' ')||'—']), 3))
+            + grCard('成交归因',grTable(['记录','日期','标的','方向','类型','佣金','执行批次'],(r.records||[]).map(t=>
+              ['#'+t.index,t.date,t.symbol,t.action,t.type,_usd(t.commission),t.batch_id||'未关联']), 5)));
       } catch(e) { if(n===gmRequest) panel.textContent='无法加载复盘。'; }
     }
 
@@ -97,16 +126,65 @@
       const d=await apiGet('/api/gmas/stress-test');
       if (n!==gmRequest) return;
       if (d?.status!=='ready') {
-        gmStress.textContent='数据待核实 · 暂无可用压测。请检查现金、持仓和五资产收盘行情。';
+        gmStress.textContent='数据待核实 · 缺少现金、持仓或五资产收盘行情，暂无可用压测。';
         return;
       }
-      const keys=['current','G1','G2','G3','G4'],labels=['当前持仓','G1','G2','G3','G4'];
-      gmStress.innerHTML=grCard('固定持仓情景 · '+d.as_of,
-        '计入现金，期间不动态调仓。情景中 QLD 按每日纳指变动的两倍逐日复合。蒙特卡洛使用五资产实际复权日收益，按同步 5 日区块抽样。'+
-        '<p class="mt-2">期限 30 个交易日 · 2,000 条路径 · 种子 20270104。尾损为最低 5% 路径的平均收益。</p>')+
-        grCard('情景收益',grTable(['情景',...labels],Object.entries(d.scenarios).map(([k,v])=>[k,...keys.map(p=>grPct(v[p]))])))+
-        grCard('联合路径分布',grTable(['组合','P05','中位数','P95','亏损概率','回撤 P05','尾损'],keys.map((p,i)=>
-          [labels[i],...['p05','p50','p95','loss','dd05','tail'].map(k=>grPct(d.percentiles[p][k]))])));
+      const keys=['current','G1','G2','G3','G4'],labels=['当前持仓','G1 进取','G2 常规','G3 防御','G4 危机'];
+      const order=['流动性危机','科技下跌','月中暴跌','利率冲击','双锚承压','高波震荡','换挡后反弹'];
+      const scenEntries = Object.entries(d.scenarios || {}).sort((a,b)=>{
+        const ia=order.indexOf(a[0]), ib=order.indexOf(b[0]);
+        return (ia===-1?99:ia)-(ib===-1?99:ib);
+      });
+      const scenTable = '<div class="overflow-x-auto"><table class="w-full text-xs tf-num" style="border-collapse:separate;border-spacing:4px">'
+        + '<thead><tr style="color:var(--tf-text3)"><th class="text-left py-1.5 px-2">压力情景</th>'
+        + labels.map(l=>'<th class="text-right px-2">'+l+'</th>').join('')+'</tr></thead><tbody>'
+        + scenEntries.map(([name, vals]) => '<tr><td class="font-semibold py-1.5 px-2 whitespace-nowrap">'+grEscape(name)+'</td>'
+          + keys.map(k => {
+            const v = vals?.[k];
+            if (!Number.isFinite(v)) return '<td class="text-right py-1.5 px-2 rounded" style="background:var(--tf-subtle);color:var(--tf-text3)">—</td>';
+            const mag = Math.min(1, Math.abs(v) / 30);
+            const alpha = _isDarkTheme() ? (0.12 + mag * 0.42) : (0.06 + mag * 0.30);
+            const bg = v < -0.01 ? 'rgba(200,51,51,'+alpha.toFixed(2)+')' : (v > 0.01 ? 'rgba(13,122,95,'+alpha.toFixed(2)+')' : 'var(--tf-subtle)');
+            const col = v < -0.01 ? 'var(--tf-neg)' : (v > 0.01 ? 'var(--tf-pos)' : 'var(--tf-text3)');
+            return '<td class="text-right py-1.5 px-2.5 rounded font-bold" style="background:'+bg+';color:'+col+'">'+grPct(v)+'</td>';
+          }).join('')+'</tr>').join('') + '</tbody></table></div>';
+
+      const allVals = keys.flatMap(k => {
+        const p = d.percentiles?.[k] || {};
+        return [p.p05, p.p95, p.tail].filter(Number.isFinite);
+      });
+      const maxAbs = Math.ceil(Math.max(15, ...allVals.map(Math.abs)) / 5) * 5;
+      const toPctPos = v => Math.max(1, Math.min(99, 50 + (v / maxAbs) * 46));
+      const mcScaleRow = '<div class="grid grid-cols-12 items-center gap-2 pt-1 text-[10px]" style="color:var(--tf-text3)">'
+        + '<div class="col-span-3 sm:col-span-2"></div>'
+        + '<div class="col-span-6 sm:col-span-7 flex justify-between px-0.5">'
+        + '<span>−'+maxAbs+'%</span><span>−'+(maxAbs/2)+'%</span><span class="font-bold">0%</span><span>+'+(maxAbs/2)+'%</span><span>+'+maxAbs+'%</span>'
+        + '</div><div class="col-span-3"></div></div>';
+      const mcBands = '<div class="space-y-2.5 tf-num text-xs mb-4">'
+        + keys.map((k, idx) => {
+          const p = d.percentiles?.[k] || {};
+          if (!Number.isFinite(p.p05) || !Number.isFinite(p.p95)) return '';
+          const left = toPctPos(p.p05), right = toPctPos(p.p95);
+          const med = toPctPos(p.p50 || 0), tail = toPctPos(p.tail ?? p.p05);
+          return '<div class="grid grid-cols-12 items-center gap-2">'
+            + '<div class="col-span-3 sm:col-span-2 font-semibold">'+labels[idx]+'</div>'
+            + '<div class="col-span-6 sm:col-span-7 h-5 rounded relative" style="background:var(--tf-subtle);">'
+            + '<div class="absolute top-0 bottom-0 left-1/2 border-l border-dashed" style="border-color:var(--tf-text3);"></div>'
+            + '<div class="absolute top-1 bottom-1 rounded" style="left:'+left.toFixed(1)+'%;width:'+Math.max(1.5, right-left).toFixed(1)+'%;background:linear-gradient(90deg,var(--tf-neg),var(--tf-pos));opacity:0.48;"></div>'
+            + '<div class="absolute top-0 bottom-0 w-0.5" style="left:'+med.toFixed(1)+'%;background:var(--tf-brand);"></div>'
+            + '<div class="absolute top-1.5 w-2 h-2 rounded-full" style="left:calc('+tail.toFixed(1)+'% - 4px);background:var(--tf-neg);"></div>'
+            + '</div>'
+            + '<div class="col-span-3 text-right text-[11px]" style="color:var(--tf-text2);">P05 '+grPct(p.p05)+' · 尾损 '+grPct(p.tail)+'</div>'
+            + '</div>';
+        }).join('') + mcScaleRow + '</div>';
+
+      gmStress.innerHTML =
+        grCard('7 大固定持仓情景冲击矩阵 · '+grEscape(d.as_of)+'（计入现金 · QLD 按纳指日波动 2 倍逐日复合）', scenTable)
+        + grCard('联合路径分布 · 30 交易日蒙特卡洛（'+(d.assumptions?.paths||2000)+' 条路径 · '+(d.assumptions?.block||5)+' 日同步区块 · 种子 '+(d.assumptions?.seed||20270104)+'）',
+          '<p class="text-[11px] mb-3" style="color:var(--tf-text3)">彩带：P05 ~ P95 收益区间 · 竖虚线：0% · 紫竖线：中位数 P50 · 红圆点：最低 5% 路径平均收益（CVaR 尾损）。蒙特卡洛使用五资产实际复权日收益。</p>'
+          + mcBands
+          + grTable(['组合','P05','中位数 P50','P95','亏损概率','回撤 P05','CVaR 尾损'], keys.map((p,i)=>
+            [labels[i],...['p05','p50','p95','loss','dd05','tail'].map(k=>k==='loss'?grPctPlain(d.percentiles[p][k]):grPct(d.percentiles[p][k]))])));
     }
     window.__loadStressTest=loadStressTest;
 
@@ -122,31 +200,79 @@
         }));
         if (n!==gmRequest) return;
         const d=summary.data;
+        let btScale='logarithmic';
         const render=recurring=>{
           const key=recurring?'recurring':'data',data=summary[key]||d.recurring, metrics=data.metrics,rows=nav[key];
-          const fmt=a=>a.map(x=>x.join(' · ')).join('，');
+          const fmt=a=>a.map(x=>'<span class="inline-block px-1.5 py-0.5 rounded mr-1.5 mb-1 tf-num" style="background:var(--tf-subtle);border:1px solid var(--tf-border)">'+grEscape(x.join(' · '))+'</span>').join('');
           const weightsByDate=new Map(weights[key].map(w=>[w.date,w]));
-          panel.innerHTML=grCard('家庭稳健版 · '+summary.start+' 至 '+summary.end,
-            '<label>现金流 <select id="gmFlow" class="rounded border p-2"><option>一次性投入</option><option>持续入金</option></select></label>'+
-            '<p class="mt-2">模拟初始资金 '+grEscape(d.initial)+' 美元，每月追加 '+grEscape(data.monthly)+' 美元，整股交易，单边 '+(d.one_way_fee*10000)+'bp。首次有效月末后的下个开盘建仓，缺信号维持原仓。</p>')+
-            grTiles([['年化收益',grPct(metrics.cagr*100)],['最大回撤',grPct(metrics.max_drawdown*100)],
-              ['年化波动',grPct(metrics.volatility*100)],['调仓次数',trades[key].length]])+
-            grCard('归一化净值 · TWR','<div style="height:300px"><canvas id="gmFamilyChart"></canvas></div>')+
-            grCard('代理区间','QQQM · '+grEscape(fmt(d.audit.qqqm))+'<br>BOXX · '+grEscape(fmt(d.audit.boxx))+
-              '<br>信用因子早期使用 LQD/IEF。HYG 20 / 63 / 99 日窗口启用日 '+grEscape([d.audit.hyg_20,d.audit.hyg_63,d.audit.hyg_99].join(' / ')))+
-            grCard('月末实际权重',grTable(['月末','信号',...d.assets,'现金'],signals[key].slice().reverse().map(s=>{
-              const w=weightsByDate.get(s.date);return [s.date,s.gear||'缺值',...[...w.actual,w.cash].map(x=>grPct(100*x))];
-            })))+grCard('模拟调仓 · 以初始本金为单位',grTable(['日期','信号日','原因','卖出','买入','成本'],
-              trades[key].slice().reverse().map(t=>[t.date,t.signal,t.reason,...[t.sell,t.buy,t.fee].map(x=>x.toFixed(5))])));
+          panel.innerHTML=
+            '<div class="tf-card p-4 mb-4 flex flex-wrap items-center justify-between gap-3">'
+            + '<div class="text-xs space-y-1"><div class="text-sm font-bold" style="color:var(--tf-text1)">家庭稳健版 20 年公开回测（'+grEscape(summary.start)+' 至 '+grEscape(summary.end)+'）</div>'
+            + '<div style="color:var(--tf-text2)">模拟初始资金 $'+grEscape(Number(d.initial).toLocaleString('en-US'))+(recurring?' + 每月追加 $'+grEscape(Number(data.monthly).toLocaleString('en-US')):'（一次性投入无追加）')+' · 整股交易 · 单边 '+(d.one_way_fee*10000)+'bp</div></div>'
+            + '<div class="flex items-center gap-2">'
+            + '<label class="sr-only" for="gmFlow">现金流</label>'
+            + '<select id="gmFlow" class="tf-select"><option>一次性投入</option><option>持续入金</option></select>'
+            + '</div></div>'
+            + grTiles([
+              ['年化复合收益 (CAGR)', grPct(metrics.cagr*100), 'var(--tf-pos)'],
+              ['20年最大回撤', grPct(metrics.max_drawdown*100), 'var(--tf-neg)'],
+              ['年化波动率', grPctPlain(metrics.volatility*100), ''],
+              ['总调仓次数', trades[key].length+' 次', 'var(--tf-brand)'],
+            ])
+            + grCard('归一化净值曲线（家庭稳健版 vs QQQ vs QLD）',
+              '<div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">'
+              + '<div class="flex gap-3 tf-num"><span class="font-bold" style="color:var(--tf-brand)">— 家庭稳健版</span><span style="color:#2563EB">— QQQ</span><span style="color:var(--tf-gold-text)">-- QLD</span></div>'
+              + '<div class="tf-seg"><button type="button" class="tf-seg-btn '+(btScale==='linear'?'is-active':'')+'" data-fam-scale="linear">线性</button><button type="button" class="tf-seg-btn '+(btScale==='logarithmic'?'is-active':'')+'" data-fam-scale="logarithmic">对数</button></div></div>'
+              + '<div style="height:300px"><canvas id="gmFamilyChart"></canvas></div>')
+            + grCard('早期历史代理区间披露','<div class="text-xs leading-relaxed space-y-1.5" style="color:var(--tf-text2)"><div><strong style="color:var(--tf-text1)">QQQM：</strong>'+fmt(d.audit.qqqm)+'</div><div><strong style="color:var(--tf-text1)">BOXX：</strong>'+fmt(d.audit.boxx)+'</div>'+
+              '<div><strong style="color:var(--tf-text1)">信用因子：</strong>早期使用 LQD/IEF；HYG 20 / 63 / 99 日窗口启用日 <span class="tf-num">'+grEscape([d.audit.hyg_20,d.audit.hyg_63,d.audit.hyg_99].join(' / '))+'</span></div></div>')
+            + grCard('月末实际持仓权重',grTable(['月末','信号',...d.assets,'现金'],signals[key].slice().reverse().map(s=>{
+              const w=weightsByDate.get(s.date);return [s.date,s.gear||'缺值',...[...w.actual,w.cash].map(x=>grPctPlain(100*x))];
+            }), 2))
+            + grCard('模拟调仓明细（以初始本金为单位）',grTable(['日期','信号日','原因','卖出','买入','成本'],
+              trades[key].slice().reverse().map(t=>[t.date,t.signal,t.reason,...[t.sell,t.buy,t.fee].map(x=>x.toFixed(5))]), 3));
           const select=document.getElementById('gmFlow');
           select.selectedIndex=Number(recurring);
           select.onchange=()=>render(select.selectedIndex===1);
+          panel.querySelectorAll('[data-fam-scale]').forEach(btn=>{
+            btn.onclick=()=>{ btScale=btn.dataset.famScale; render(recurring); };
+          });
           if(gmFamilyChart) gmFamilyChart.destroy();
           if(typeof Chart==='undefined') {document.getElementById('gmFamilyChart').parentNode.textContent='图表组件暂不可用';return;}
-          gmFamilyChart=new Chart(document.getElementById('gmFamilyChart'),{type:'line',data:{labels:rows.map(r=>r.date),
-            datasets:['nav','QQQ','QLD'].filter(k=>rows.every(r=>Number.isFinite(r[k]))).map((k,i)=>({
-              label:k==='nav'?'家庭稳健版':k,borderColor:['#4A3D7C','#108b85','#cb8523'][i],borderWidth:1.5,pointRadius:0,data:rows.map(r=>r[k])}))},
-            options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'index'},scales:{x:{ticks:{maxTicksLimit:6}}}}});
+          const brandCol = _tfVar('--tf-brand', '#3B2E68');
+          const tickCol = _tfVar('--tf-text3', '#64748B');
+          const qldCol = _isDarkTheme() ? '#D4B76A' : '#A6842B';
+          const logChoices = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
+          gmFamilyChart=new Chart(document.getElementById('gmFamilyChart'),{
+            type:'line',
+            data:{
+              labels:rows.map(r=>r.date),
+              datasets:['nav','QQQ','QLD'].filter(k=>rows.every(r=>Number.isFinite(r[k]))).map((k,i)=>({
+                label:k==='nav'?'家庭稳健版':k,
+                borderColor:[brandCol,'#2563EB',qldCol][i],
+                borderDash:k==='QLD'?[5,3]:[],
+                borderWidth:k==='nav'?2.2:1.5,
+                pointRadius:0,
+                data:rows.map(r=>r[k])
+              }))
+            },
+            options:{
+              animation:false, maintainAspectRatio:false,
+              interaction:{intersect:false,mode:'index'},
+              plugins:{legend:{display:false}},
+              scales:{
+                x:{grid:{display:false},ticks:{color:tickCol,maxTicksLimit:8,font:{size:11}}},
+                y:{
+                  type:btScale,
+                  grid:{color:'rgba(148,163,184,0.18)'},
+                  afterBuildTicks: btScale==='logarithmic' ? function(axis){
+                    axis.ticks = logChoices.filter(v => v >= axis.min * 0.9 && v <= axis.max * 1.1).map(v => ({value: v}));
+                  } : undefined,
+                  ticks:{color:tickCol,font:{size:11},callback:v=>v+'x'}
+                }
+              }
+            }
+          });
         };
         render(false);
       } catch(e) { if(n===gmRequest) panel.textContent='家庭版回测数据不可用。'; }
@@ -299,12 +425,11 @@
     function applyBacktestQueryParam() {
       try {
         var q = new URLSearchParams(window.location.search).get('bt');
-        if (q === '10y' || q === '20y' || q === '30y') {
+        // Fix backtest default period btn active class
+      if (q === '10y' || q === '20y' || q === '30y') {
           __backtestState.period = q;
           document.querySelectorAll('.backtest-period-btn').forEach(function (b) {
-            var on = b.getAttribute('data-bt-period') === q;
-            b.style.background = on ? 'var(--deep-purple)' : '#fff';
-            b.style.color = on ? '#fff' : 'var(--deep-purple)';
+            b.classList.toggle('is-active', b.getAttribute('data-bt-period') === q);
           });
         }
       } catch (e) {}
@@ -317,8 +442,7 @@
         var m = t.getAttribute('data-review-main');
         var on = m === mode;
         t.classList.toggle('tab-active', on);
-        t.classList.toggle('text-slate-600', !on);
-        t.style.color = on ? 'var(--deep-purple)' : '';
+        t.style.color = on ? 'var(--tf-brand)' : 'var(--tf-text3)';
       });
       const archive = mode === 'archive';
       live.classList.toggle('hidden', !['live','archive'].includes(mode));
@@ -398,12 +522,12 @@
         { label: '累积收益', val: formatPct(m.cumulative_return_pct), color: (m.cumulative_return_pct >= 0) ? '#2d8a5e' : '#D64545' },
         { label: '年化收益', val: formatPct(m.cagr_pct), color: (m.cagr_pct >= 0) ? '#2d8a5e' : '#D64545' },
         { label: '最大回撤', val: m.max_drawdown_pct != null ? ('−' + m.max_drawdown_pct + '%') : '--', color: '#D64545' },
-        { label: '夏普比率', val: m.sharpe != null ? String(m.sharpe) : '--', color: 'var(--deep-purple)' }
+        { label: '夏普比率', val: m.sharpe != null ? String(m.sharpe) : '--', color: 'var(--tf-brand)' }
       ];
       el.innerHTML = cards.map(function (c) {
-        return '<div class="returns-card rounded-xl p-4" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">'
-          + '<div class="text-xs" style="color:var(--benchmark-gray);">' + c.label + '</div>'
-          + '<div class="text-xl font-bold mt-1" style="color:' + c.color + ';">' + c.val + '</div></div>';
+        return '<div class="tf-card p-3.5" style="background:var(--tf-card);">'
+          + '<div class="text-xs" style="color:var(--tf-text3);">' + c.label + '</div>'
+          + '<div class="text-xl font-bold mt-1 text-left" style="color:' + c.color + ';">' + c.val + '</div></div>';
       }).join('');
     }
     function renderBacktestSubCards(summary) {
@@ -422,9 +546,9 @@
         { label: 'Calmar', val: calmar != null && isFinite(calmar) ? calmar.toFixed(3) : '--' }
       ];
       el.innerHTML = items.map(function (c) {
-        return '<div class="rounded-xl p-3" style="background:var(--light-purple-bg);">'
-          + '<div class="text-xs" style="color:var(--benchmark-gray);">' + c.label + '</div>'
-          + '<div class="text-lg font-semibold mt-1" style="color:#2d2a3e;">' + c.val + '</div></div>';
+        return '<div class="rounded-lg p-3" style="background:var(--tf-subtle);border:1px solid var(--tf-border);">'
+          + '<div class="text-[11px]" style="color:var(--tf-text3);">' + c.label + '</div>'
+          + '<div class="text-base font-bold mt-1 text-left" style="color:var(--tf-text1);">' + c.val + '</div></div>';
       }).join('');
     }
     function renderBacktestTop3Block(top3) {
@@ -437,11 +561,10 @@
       el.innerHTML = top3.map(function (d, i) {
         var recStr = d.recovery_date ? d.recovery_date : '<span style="color:var(--down-red);">未恢复</span>';
         var recDays = d.recovery_days != null ? d.recovery_days + '天' : '—';
-        return '<div class="rounded-xl p-4 priority-high" style="background:#fff;box-shadow:0 2px 12px rgba(214,69,69,0.08);">'
-          + '<div class="text-sm font-medium" style="color:var(--down-red);">#' + (i + 1) + '  −' + d.drawdown_pct + '%</div>'
-          + '<div class="text-xs mt-1" style="color:var(--benchmark-gray);">峰值 → 谷底：' + (d.peak_date || '') + ' → ' + (d.trough_date || '') + '</div>'
-          + '<div class="text-xs" style="color:var(--benchmark-gray);">Duration：' + (d.duration_days != null ? d.duration_days + '天' : '—') + '</div>'
-          + '<div class="text-xs" style="color:var(--benchmark-gray);">Recovery：' + recDays + '（' + recStr + '）</div>'
+        return '<div class="p-3 rounded-lg priority-high" style="background:var(--tf-subtle);border:1px solid var(--tf-border);border-left:3.5px solid var(--tf-neg);">'
+          + '<div class="text-xs font-bold" style="color:var(--tf-neg);">#' + (i + 1) + '  −' + d.drawdown_pct + '%</div>'
+          + '<div class="text-[11px] mt-1" style="color:var(--tf-text2);">峰值 → 谷底：' + (d.peak_date || '') + ' → ' + (d.trough_date || '') + '</div>'
+          + '<div class="text-[11px]" style="color:var(--tf-text3);">Duration：' + (d.duration_days != null ? d.duration_days + '天' : '—') + ' · Recovery：' + recDays + '（' + recStr + '）</div>'
           + '</div>';
       }).join('');
     }
@@ -483,8 +606,8 @@
       if (titleEl) titleEl.textContent = v === 'return' ? '累计收益率（%）' : '净值曲线';
       document.querySelectorAll('.backtest-nav-view-btn').forEach(function (b) {
         var on = b.getAttribute('data-bt-view') === v;
-        b.style.background = on ? 'var(--deep-purple)' : '#fff';
-        b.style.color = on ? '#fff' : 'var(--deep-purple)';
+        b.style.background = on ? 'var(--tf-brand)' : 'var(--tf-card)';
+        b.style.color = on ? 'var(--tf-brand-fg)' : 'var(--tf-brand)';
       });
       var showScale = v === 'nav';
       var sep = document.getElementById('backtestNavScaleSep');
@@ -544,7 +667,7 @@
           data: {
             labels: mds.labels,
             datasets: [
-              { label: '组合 (回测)', data: mds.series[0], borderColor: '#4A3D7C', backgroundColor: 'rgba(74,61,124,0.06)', fill: true, tension: 0.3, borderWidth: 2, pointRadius: 0 },
+              { label: '组合 (回测)', data: mds.series[0], borderColor: _tfVar('--tf-brand', '#3B2E68'), backgroundColor: 'rgba(59,46,104,0.08)', fill: true, tension: 0.3, borderWidth: 2, pointRadius: 0 },
               { label: backtestBenchmarkLabel(summary) + ' 买入持有', data: mds.series[1], borderColor: '#8A9199', backgroundColor: 'rgba(138,145,153,0.04)', fill: true, tension: 0.3, borderWidth: 1.5, pointRadius: 0 },
               { label: backtestBenchmarkLabel(summary) + ' 月定投', data: mds.series[2], borderColor: '#BFA960', backgroundColor: 'rgba(191,169,96,0.04)', fill: false, tension: 0.3, borderWidth: 1.5, borderDash: [6, 3], pointRadius: 0 }
             ]
@@ -595,7 +718,7 @@
             datasets: [{
               label: '净值',
               data: navData,
-              borderColor: '#4A3D7C',
+              borderColor: _tfVar('--tf-brand', '#3B2E68'),
               backgroundColor: 'rgba(74,61,124,0.08)',
               fill: true,
               tension: 0.1,
@@ -785,13 +908,10 @@
             e.preventDefault(); e.stopPropagation();
             var rp = rpBtn.dataset.rp;
             document.querySelectorAll('.review-period-btn').forEach(function(b) {
-              if (b.dataset.rp === rp) {
-                b.style.background = 'var(--deep-purple)'; b.style.color = '#fff';
-                b.classList.add('review-period-active');
-              } else {
-                b.style.background = '#fff'; b.style.color = 'var(--deep-purple)';
-                b.classList.remove('review-period-active');
-              }
+              var on = b.dataset.rp === rp;
+              b.classList.toggle('is-active', on);
+              b.classList.toggle('review-period-active', on);
+              b.style.background = ''; b.style.color = '';
             });
             loadStrategyReview(rp);
             return;
@@ -804,18 +924,17 @@
             __backtestState.navScale = 'linear';
             document.querySelectorAll('.backtest-period-btn').forEach(function(b) {
               var on = b.getAttribute('data-bt-period') === __backtestState.period;
-              b.style.background = on ? 'var(--deep-purple)' : '#fff';
-              b.style.color = on ? '#fff' : 'var(--deep-purple)';
+              b.classList.toggle('is-active', on);
             });
             document.querySelectorAll('.backtest-nav-range-btn').forEach(function(b) {
               var on = b.getAttribute('data-bt-range') === 'all';
-              b.style.background = on ? 'var(--deep-purple)' : '#fff';
-              b.style.color = on ? '#fff' : 'var(--deep-purple)';
+              b.style.background = on ? 'var(--tf-brand)' : 'var(--tf-card)';
+              b.style.color = on ? 'var(--tf-brand-fg)' : 'var(--tf-brand)';
             });
             document.querySelectorAll('.backtest-nav-scale-btn').forEach(function(b) {
               var on = b.getAttribute('data-bt-scale') === 'linear';
-              b.style.background = on ? 'var(--deep-purple)' : '#fff';
-              b.style.color = on ? '#fff' : 'var(--deep-purple)';
+              b.style.background = on ? 'var(--tf-brand)' : 'var(--tf-card)';
+              b.style.color = on ? 'var(--tf-brand-fg)' : 'var(--tf-brand)';
             });
             if (window.__renderBacktestPanel) window.__renderBacktestPanel();
             return;
@@ -826,8 +945,8 @@
             __backtestState.navRange = btr.getAttribute('data-bt-range');
             document.querySelectorAll('.backtest-nav-range-btn').forEach(function(b) {
               var on = b.getAttribute('data-bt-range') === __backtestState.navRange;
-              b.style.background = on ? 'var(--deep-purple)' : '#fff';
-              b.style.color = on ? '#fff' : 'var(--deep-purple)';
+              b.style.background = on ? 'var(--tf-brand)' : 'var(--tf-card)';
+              b.style.color = on ? 'var(--tf-brand-fg)' : 'var(--tf-brand)';
             });
             var bundle = __backtestState.cache[__backtestState.period];
             if (bundle && bundle.nav) buildBacktestCharts(bundle.nav, bundle.summary);
@@ -840,8 +959,8 @@
             if (__backtestState.navView === 'return') __backtestState.navScale = 'linear';
             document.querySelectorAll('.backtest-nav-scale-btn').forEach(function(b) {
               var on = b.getAttribute('data-bt-scale') === __backtestState.navScale;
-              b.style.background = on ? 'var(--deep-purple)' : '#fff';
-              b.style.color = on ? '#fff' : 'var(--deep-purple)';
+              b.style.background = on ? 'var(--tf-brand)' : 'var(--tf-card)';
+              b.style.color = on ? 'var(--tf-brand-fg)' : 'var(--tf-brand)';
             });
             var bundleV = __backtestState.cache[__backtestState.period];
             if (bundleV && bundleV.nav) buildBacktestCharts(bundleV.nav, bundleV.summary);
@@ -854,8 +973,8 @@
             __backtestState.navScale = bts.getAttribute('data-bt-scale');
             document.querySelectorAll('.backtest-nav-scale-btn').forEach(function(b) {
               var on = b.getAttribute('data-bt-scale') === __backtestState.navScale;
-              b.style.background = on ? 'var(--deep-purple)' : '#fff';
-              b.style.color = on ? '#fff' : 'var(--deep-purple)';
+              b.style.background = on ? 'var(--tf-brand)' : 'var(--tf-card)';
+              b.style.color = on ? 'var(--tf-brand-fg)' : 'var(--tf-brand)';
             });
             var bundle2 = __backtestState.cache[__backtestState.period];
             if (bundle2 && bundle2.nav) buildBacktestCharts(bundle2.nav, bundle2.summary);
@@ -905,8 +1024,8 @@
             e.preventDefault(); e.stopPropagation();
             var sp = sumPBtn.dataset.period;
             document.querySelectorAll('.sum-period-btn').forEach(function(b) {
-              if (b.dataset.period === sp) { b.style.background = 'var(--deep-purple)'; b.style.color = '#fff'; }
-              else { b.style.background = '#fff'; b.style.color = 'var(--deep-purple)'; }
+              b.classList.toggle('is-active', b.dataset.period === sp);
+              b.style.background = ''; b.style.color = '';
             });
             loadTradeSummary(sp);
             return;
@@ -955,7 +1074,7 @@
             e.preventDefault(); e.stopPropagation();
             if (typeFilterBtn.dataset.type === '__all__') {
               var allActive = typeFilterBtn.getAttribute('aria-pressed') === 'true';
-              document.querySelectorAll('.trade-type-filter-btn[data-type]:not([data-type="__all__"])').forEach(function (b) {
+              document.querySelectorAll('.trade-type-filter-btn[data-type]:not([data-type="__all__"]):not(.hidden)').forEach(function (b) {
                 _setTradeTypeFilterBtnStyle(b, !allActive);
               });
               _setTradeTypeFilterBtnStyle(typeFilterBtn, !allActive);
@@ -1209,6 +1328,8 @@
         var bannerEl = document.getElementById('bannerRestartBackend');
         if (bannerEl) bannerEl.style.display = 'none';
       }
+      var syncBtnEl = document.getElementById('btnSyncCorpActions');
+      if (syncBtnEl && (window.__isCloudMode || window.__acceptanceReadOnly)) syncBtnEl.style.display = 'none';
       initTradeTypeFilters();
       if (window.__applyRoute) window.__applyRoute();
       if (window.__isCloudMode) await ensureCloudVersion();

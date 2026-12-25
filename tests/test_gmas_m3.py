@@ -141,7 +141,8 @@ def test_browser(env,width,cloud):
         capture('allocation')
         assert page.locator('#gm-allocation tbody tr').count()==6
         assert '45.00%' in page.locator('#gm-allocation').inner_text()
-        assert not page.locator('#gm-allocation button:has-text("现金")').count()
+        assert not page.locator('#gm-allocation button:has-text("美元现金")').count()
+        assert not page.locator('#gm-allocation tbody tr:last-child button').count()
         assert '45%' in page.locator('.ring').first.get_attribute('style')
         assert '总漂移 145.00%' in page.locator('#gm-allocation').inner_text()
         assert '40%' in page.locator('.ring').last.get_attribute('style')

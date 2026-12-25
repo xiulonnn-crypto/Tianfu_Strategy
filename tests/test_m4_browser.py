@@ -28,6 +28,8 @@ def test_m4_ui(env, width, cloud):
             data['cards']['since']['pct'] = 12345
         if broken and '/gmas/review' in url:
             data['real_twr'] = None
+        if width == 390 and '/gmas/stress-test' in url:
+            return dict(status='unavailable')
         return data
     def serve(route):
         req = route.request

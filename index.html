@@ -11,411 +11,502 @@
   <!-- Font Awesome CDN -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
-    /* 海外轻奢紫金版：Vanguard / Morningstar 风格 */
+    /* ===== 天府 v2.0 GMAS · 方案 A：投行冷石板 (#F8FAFC) ===== */
     :root {
-      --deep-purple: #4A3D7C;
-      --light-purple-bg: #F5F3FB;
-      --champagne-gold: #BFA960;
-      --benchmark-gray: #8A9199;
-      --down-red: #D64545;
+      --tf-canvas: #F8FAFC;
+      --tf-card: #FFFFFF;
+      --tf-subtle: #F1F5F9;
+      --tf-border: #E2E8F0;
+      --tf-border-strong: #CBD5E1;
+      --tf-header: #2E2354;
+      --tf-brand: #3B2E68;
+      --tf-brand-fg: #FFFFFF;
+      --tf-brand-soft: #F4F2FA;
+      --tf-gold: #C5A858;
+      --tf-gold-text: #85681A;
+      --tf-gold-bg: #FEFCE8;
+      --tf-text1: #0F172A;
+      --tf-text2: #475569;
+      --tf-text3: #64748B;
+      --tf-pos: #0D7A5F;
+      --tf-pos-bg: #ECFDF5;
+      --tf-neg: #C83333;
+      --tf-neg-bg: #FEF2F2;
+      --tf-warn: #B45309;
+      --tf-warn-bg: #FFFBEB;
+      --tf-shadow: 0 1px 3px rgba(15,23,42,0.04), 0 1px 2px rgba(15,23,42,0.02);
+      --tf-hover-row: rgba(241,245,249,0.85);
+      /* Legacy compatibility aliases */
+      --deep-purple: var(--tf-brand);
+      --light-purple-bg: var(--tf-subtle);
+      --champagne-gold: var(--tf-gold);
+      --benchmark-gray: var(--tf-text3);
+      --down-red: var(--tf-neg);
+    }
+    html[data-theme="dark"] {
+      --tf-canvas: #0B0F17;
+      --tf-card: #111827;
+      --tf-subtle: #1E293B;
+      --tf-border: #1F2937;
+      --tf-border-strong: #334155;
+      --tf-header: #151226;
+      --tf-brand: #9484F2;
+      --tf-brand-fg: #0B0F17;
+      --tf-brand-soft: rgba(148,132,242,0.14);
+      --tf-gold: #D4B76A;
+      --tf-gold-text: #E5C878;
+      --tf-gold-bg: rgba(212,183,106,0.14);
+      --tf-text1: #F1F5F9;
+      --tf-text2: #CBD5E1;
+      --tf-text3: #94A3B8;
+      --tf-pos: #34D399;
+      --tf-pos-bg: rgba(52,211,153,0.14);
+      --tf-neg: #F87171;
+      --tf-neg-bg: rgba(248,113,113,0.14);
+      --tf-warn: #FBBF24;
+      --tf-warn-bg: rgba(251,191,36,0.14);
+      --tf-shadow: 0 2px 8px rgba(0,0,0,0.35);
+      --tf-hover-row: rgba(30,41,59,0.72);
     }
     html { overflow-x: hidden; }
-    body { font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--light-purple-bg); color: #2d2a3e; max-width: 100vw; overflow-x: hidden; }
-    .card-highlight { background: var(--light-purple-bg) !important; border: 2px solid var(--deep-purple) !important; }
-    .tab-active { border-bottom: 2px solid var(--champagne-gold); color: var(--deep-purple); }
-    .priority-high { border-left: 4px solid var(--down-red); }
-    .priority-mid { border-left: 4px solid var(--champagne-gold); }
-    .priority-low { border-left: 4px solid #2d8a5e; }
-    table tbody tr:hover { background-color: rgba(245, 243, 251, 0.8); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      background: var(--tf-canvas);
+      color: var(--tf-text1);
+      max-width: 100vw;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tf-num { font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1, "lnum" 1; }
+    .tf-card {
+      background: var(--tf-card);
+      border: 1px solid var(--tf-border);
+      border-radius: 10px;
+      box-shadow: var(--tf-shadow);
+    }
+    .tf-select, .tf-input {
+      background: var(--tf-card);
+      color: var(--tf-text1);
+      border: 1px solid var(--tf-border-strong);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .tf-select:focus, .tf-input:focus { outline: 2px solid var(--tf-brand); outline-offset: -1px; }
+    .tf-btn-primary {
+      background: var(--tf-brand);
+      color: var(--tf-brand-fg);
+      border-radius: 6px;
+      font-weight: 600;
+      transition: opacity 0.15s;
+    }
+    .tf-btn-primary:hover { opacity: 0.92; }
+    .tf-btn-outline {
+      background: var(--tf-card);
+      color: var(--tf-brand);
+      border: 1px solid var(--tf-border-strong);
+      border-radius: 6px;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .tf-btn-outline:hover { background: var(--tf-brand-soft); border-color: var(--tf-brand); }
+    .tf-seg {
+      display: inline-flex;
+      border-radius: 6px;
+      padding: 2px;
+      background: var(--tf-subtle);
+      border: 1px solid var(--tf-border);
+    }
+    .tf-seg-btn {
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--tf-text3);
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .tf-seg-btn.is-active, .tf-seg-btn.active {
+      background: var(--tf-brand);
+      color: var(--tf-brand-fg);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .hidden { display: none !important; }
-    @media (min-width: 1024px) { .container-main { max-width: 1280px; margin: 0 auto; } }
-    /* 收益卡片：大圆角、浅白底、柔和阴影 */
-    .returns-card { background: #fff; border-radius: 12px; box-shadow: 0 2px 12px rgba(74, 61, 124, 0.08); border: 2px solid transparent; }
-    .returns-card.card-highlight > div:nth-child(1),
-    .returns-card.card-highlight > div:nth-child(2) { color: var(--deep-purple) !important; }
-    thead th { color: var(--deep-purple); font-weight: 600; }
-    .info-tip { position: relative; display: inline-block; cursor: help; margin-left: 4px; color: var(--benchmark-gray); font-size: 11px; }
-    .info-tip .info-tip-text { visibility: hidden; opacity: 0; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: #2d2a3e; color: #fff; font-size: 11px; line-height: 1.5; padding: 6px 10px; border-radius: 6px; white-space: nowrap; z-index: 50; pointer-events: none; transition: opacity .15s; }
-    .info-tip .info-tip-text::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 4px solid transparent; border-top-color: #2d2a3e; }
-    .info-tip:hover .info-tip-text { visibility: visible; opacity: 1; }
-    /* Review card info icon: desktop = above, right-aligned; mobile = below (cards near viewport top) */
-    .review-card-tip .info-tip-text { bottom: calc(100% + 6px); top: auto; left: auto; right: 0; transform: none; white-space: normal; width: 260px; max-width: 260px; }
-    .review-card-tip .info-tip-text::after { top: 100%; bottom: auto; left: auto; right: 8px; transform: none; border-top-color: #2d2a3e; border-bottom-color: transparent; }
-    @media (max-width: 639px) {
-      .review-card-tip .info-tip-text { bottom: auto; top: calc(100% + 6px); width: min(260px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
-      .review-card-tip .info-tip-text::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #2d2a3e; }
+    @media (min-width: 1024px) { .container-main { max-width: 1360px; margin: 0 auto; } }
+
+    /* Institutional Header */
+    .tf-header { background: var(--tf-header); color: #FFFFFF; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .tf-logo-mark {
+      width: 28px; height: 28px; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      background: rgba(197,168,88,0.18); border: 1px solid var(--tf-gold);
     }
-
-    /* ===== 三期新增组件 ===== */
-    .global-status-bar { display:flex; flex-wrap:wrap; align-items:center; gap:14px 20px; font-size:12px; color:#fff; background:transparent; padding:8px 0 0; }
-    .global-status-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:5px; }
-    .btn-methodology { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:500; color:var(--deep-purple); background:#fff; border:1px solid rgba(74,61,124,0.2); border-radius:6px; padding:2px 8px; cursor:pointer; vertical-align:middle; }
-    .btn-methodology:hover { border-color:var(--deep-purple); background:var(--light-purple-bg); }
-    .pctile-row { display:grid; grid-template-columns:minmax(100px,130px) 1fr 48px; align-items:center; gap:10px; margin-bottom:12px; }
-    .pctile-track { position:relative; height:10px; border-radius:6px; background:linear-gradient(90deg,#2d8a5e 0%,#BFA960 50%,#D64545 100%); opacity:.88; }
-    .pctile-track.rev { background:linear-gradient(90deg,#D64545 0%,#BFA960 50%,#2d8a5e 100%); }
-    .pctile-marker { position:absolute; top:-4px; width:4px; height:18px; border-radius:2px; background:#2d2a3e; box-shadow:0 0 0 2px #fff; }
-    .pctile-scale { display:flex; justify-content:space-between; font-size:10px; color:var(--benchmark-gray); margin-top:2px; }
-    .heat-table { border-collapse:separate; border-spacing:3px; width:100%; }
-    .heat-table th { font-size:11px; color:var(--benchmark-gray); font-weight:600; padding:2px; }
-    .heat-cell { text-align:center; font-size:12px; font-weight:600; padding:8px 4px; border-radius:5px; color:#2d2a3e; min-width:42px; }
-    .heat-year { font-weight:700; color:var(--deep-purple); font-size:13px; text-align:left; padding-left:4px; }
-    .cal-wrap { display:flex; gap:10px; align-items:flex-start; overflow-x:auto; }
-    .cal-weekday { display:flex; flex-direction:column; gap:3px; font-size:10px; color:var(--benchmark-gray); padding-top:2px; }
-    .cal-grid { display:grid; grid-template-rows:repeat(7,12px); grid-auto-flow:column; grid-auto-columns:12px; gap:3px; }
-    .cal-cell { width:12px; height:12px; border-radius:2px; background:#ebedf0; }
-    .signal-timeline-item { display:flex; gap:12px; padding:10px 0; border-bottom:1px solid rgba(74,61,124,0.08); }
-    .signal-tl-dot { flex:0 0 auto; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; }
-
-    /* ===== 收益率历史新高徽章（俏皮庆祝）===== */
-    .ath-badge {
+    .nav-btn {
+      padding: 6px 14px; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 500;
+      color: #CBD5E1; background: transparent; border: 0; border-bottom: 2.5px solid transparent;
+      cursor: pointer; transition: color 0.15s, background 0.15s; white-space: nowrap;
+    }
+    .nav-btn:hover { color: #FFFFFF; background: rgba(255,255,255,0.08); }
+    .nav-btn.is-active {
+      color: #FFFFFF; font-weight: 600;
+      background: rgba(255,255,255,0.14); border-bottom-color: var(--tf-gold);
+    }
+    .global-status-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+      font-size: 12px; color: #E2E8F0;
+    }
+    .tf-status-pill {
       display: inline-flex; align-items: center; gap: 6px;
-      flex-wrap: wrap;
-      padding: 4px 12px; border-radius: 999px;
-      font-family: 'Baskerville', 'Times New Roman', 'PingFang SC', 'Microsoft YaHei', serif;
-      font-size: 13px; font-weight: 600; letter-spacing: 0.3px;
-      color: #6a4a0f;
-      background: linear-gradient(135deg, #FFF7D6 0%, #FFE59A 45%, #E8C668 100%);
-      border: 1px solid rgba(191,169,96,0.55);
-      box-shadow: 0 2px 10px rgba(191,169,96,0.35), inset 0 1px 0 rgba(255,255,255,0.6);
-      text-shadow: 0 1px 0 rgba(255,255,255,0.4);
-      animation: ath-twinkle 2.4s ease-in-out infinite;
+      padding: 4px 10px; border-radius: 6px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+      font-size: 11px; color: #E2E8F0; white-space: nowrap;
     }
-    .ath-badge .ath-spark {
-      color: #C88A0E; font-size: 14px; line-height: 1;
-      animation: ath-spin 3.2s linear infinite;
+    .global-status-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .tf-hdr-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      color: #F8FAFC; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22);
+      cursor: pointer; white-space: nowrap; transition: background 0.15s;
     }
-    .ath-badge .ath-kaomoji {
-      color: var(--deep-purple); font-weight: 700;
-      font-family: 'Segoe UI Symbol', 'PingFang SC', sans-serif;
-    }
-    @keyframes ath-twinkle {
-      0%, 100% { transform: translateY(0); box-shadow: 0 2px 10px rgba(191,169,96,0.35), inset 0 1px 0 rgba(255,255,255,0.6); }
-      50%      { transform: translateY(-1px); box-shadow: 0 5px 16px rgba(191,169,96,0.55), inset 0 1px 0 rgba(255,255,255,0.7); }
-    }
-    @keyframes ath-spin {
-      0%   { transform: rotate(0deg)   scale(1); }
-      50%  { transform: rotate(180deg) scale(1.15); }
-      100% { transform: rotate(360deg) scale(1); }
-    }
-    @media (max-width: 639px) {
-      .ath-badge { font-size: 12px; padding: 3px 10px; }
+    .tf-hdr-btn:hover { background: rgba(255,255,255,0.2); }
+    .tf-hdr-btn-gold {
+      background: rgba(197,168,88,0.22); color: #FDE68A; border-color: rgba(197,168,88,0.48);
     }
 
-    /* ===== Decision Center Zone Layout ===== */
-    .zone-group {
-      background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px;
-      box-shadow: 0 2px 16px rgba(74,61,124,0.06);
+    /* Common semantic elements */
+    .tab-active { border-bottom: 2.5px solid var(--tf-gold) !important; color: var(--tf-brand) !important; font-weight: 700 !important; }
+    .priority-high { border-left: 3.5px solid var(--tf-neg); }
+    .priority-mid { border-left: 3.5px solid var(--tf-gold); }
+    .priority-low { border-left: 3.5px solid var(--tf-pos); }
+    table tbody tr { border-bottom: 1px solid var(--tf-border); transition: background-color 0.12s; }
+    table tbody tr:last-child { border-bottom: none; }
+    table tbody tr:hover { background-color: var(--tf-hover-row); }
+    thead th { color: var(--tf-text3); font-weight: 600; font-size: 12px; }
+    .btn-methodology {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; font-weight: 500;
+      color: var(--tf-brand); background: var(--tf-card);
+      border: 1px solid var(--tf-border-strong); border-radius: 6px;
+      padding: 3px 10px; cursor: pointer;
     }
-    .zone-title {
-      display: flex; align-items: center; gap: 8px;
-      font-size: 15px; font-weight: 600; margin-bottom: 16px; padding-left: 12px;
-      border-left: 4px solid var(--deep-purple);
+    .btn-methodology:hover { border-color: var(--tf-brand); background: var(--tf-brand-soft); }
+    .info-tip { position: relative; display: inline-block; cursor: help; margin-left: 4px; color: var(--tf-text3); font-size: 11px; }
+    .info-tip .info-tip-text {
+      visibility: hidden; opacity: 0; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+      background: #0F172A; color: #F8FAFC; font-size: 11px; font-weight: 400; line-height: 1.5;
+      padding: 6px 10px; border-radius: 6px; white-space: nowrap; z-index: 60; pointer-events: none; transition: opacity .15s;
     }
-    .zone-title i { font-size: 14px; }
-    .zone-title.zone-c-red    { border-left-color: #dc2626; color: #dc2626; }
-    .zone-title.zone-c-teal   { border-left-color: #0d9488; color: #0d9488; }
-    .zone-title.zone-c-gold   { border-left-color: var(--champagne-gold); color: var(--champagne-gold); }
-    .zone-title.zone-c-purple { border-left-color: var(--deep-purple); color: var(--deep-purple); }
-    .zone-group .zone-inner-label { font-size: 13px; font-weight: 600; color: var(--deep-purple); margin-bottom: 8px; }
+    .info-tip .info-tip-text::after {
+      content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+      border: 4px solid transparent; border-top-color: #0F172A;
+    }
+    .info-tip:hover .info-tip-text { visibility: visible; opacity: 1; }
 
-    #decisionSummary {
-      background: linear-gradient(135deg, var(--deep-purple) 0%, #6B5CA5 100%);
-      border-radius: 12px; padding: 14px 24px; margin-bottom: 20px;
-      font-size: 15px; font-weight: 600; color: #fff; line-height: 1.6;
-      box-shadow: 0 4px 20px rgba(74,61,124,0.18);
+    /* HWM Badge */
+    .ath-badge {
+      display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      color: var(--tf-gold-text); background: var(--tf-gold-bg);
+      border: 1px solid rgba(197,168,88,0.48);
     }
-    #decisionSummary .ds-label {
-      color: var(--champagne-gold); font-weight: 700; margin-right: 10px;
-      letter-spacing: 0.5px;
+    .ath-badge .ath-spark { color: var(--tf-gold); font-size: 12px; }
+
+    /* Monthly Heatmap */
+    .heat-table { border-collapse: separate; border-spacing: 3px; width: 100%; font-variant-numeric: tabular-nums lining-nums; }
+    .heat-table th { font-size: 11px; color: var(--tf-text3); font-weight: 600; padding: 4px 6px; text-align: right; }
+    .heat-table th.heat-year { text-align: left; }
+    .heat-cell { text-align: right; font-size: 12px; font-weight: 600; padding: 6px 8px; border-radius: 4px; min-width: 48px; }
+    .heat-year { font-weight: 700; color: var(--tf-text1); font-size: 12px; text-align: left; padding: 4px 8px; white-space: nowrap; }
+
+    /* Trade Calendar */
+    .cal-wrap { display: flex; gap: 8px; align-items: flex-start; overflow-x: auto; padding-bottom: 2px; }
+    .cal-weekday { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--tf-text3); padding-top: 1px; }
+    .cal-grid { display: grid; grid-template-rows: repeat(7, 11px); grid-auto-flow: column; grid-auto-columns: 11px; gap: 3px; }
+    .cal-cell { width: 11px; height: 11px; border-radius: 2px; background: var(--tf-subtle); }
+
+    /* GMAS Scoped Components (allocation / signals / review) */
+    .gm { color: var(--tf-text1); font-size: 13px; line-height: 1.55; font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
+    .gm article { background: var(--tf-card); border: 1px solid var(--tf-border); border-radius: 10px; box-shadow: var(--tf-shadow); padding: 16px; margin-bottom: 14px; }
+    .gm .hero { border-left: 3.5px solid var(--tf-brand); }
+    .gm .hero-monitor { border-left: 3.5px solid var(--tf-gold); }
+    .gm .ring { width: 124px; height: 124px; max-width: 100%; border-radius: 50%; margin: 8px auto; position: relative; mask: radial-gradient(transparent 52%, black 53%); -webkit-mask: radial-gradient(transparent 52%, black 53%); }
+    .gm .dims { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    @media (min-width: 640px) { .gm .dims { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { .gm .dims { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+    .gm .dims details { background: var(--tf-card); border: 1px solid var(--tf-border); border-radius: 10px; box-shadow: var(--tf-shadow); padding: 12px; margin: 0; }
+    .gm .dims summary { cursor: pointer; list-style: none; }
+    .gm .dims summary::-webkit-details-marker { display: none; }
+    .gm .note { color: var(--tf-warn); background: var(--tf-warn-bg); border: 1px solid rgba(180,83,9,0.2); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+    .gm .note-pos { color: var(--tf-pos); background: var(--tf-pos-bg); border: 1px solid rgba(13,122,95,0.2); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+    .gm .note-subtle { color: var(--tf-text2); background: var(--tf-subtle); border: 1px solid var(--tf-border); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+    .gm .gm-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums lining-nums; }
+    .gm .gm-table th { background: var(--tf-subtle); color: var(--tf-text3); font-weight: 600; padding: 8px 10px; text-align: left; white-space: nowrap; }
+    .gm .gm-table td { padding: 8px 10px; border-bottom: 1px solid var(--tf-border); }
+    .gm .gm-table tr.is-selected { background: var(--tf-brand-soft); }
+    .gm .gm-row-btn { background: transparent; border: 0; padding: 0; margin: 0; font-weight: 700; color: var(--tf-text1); cursor: pointer; text-align: left; }
+    .gm .gm-row-btn:hover { color: var(--tf-brand); }
+    .gm .drift-track { position: relative; height: 10px; border-radius: 999px; background: var(--tf-subtle); border: 1px solid var(--tf-border); min-width: 112px; }
+    .gm .drift-tick-l { position: absolute; top: 0; bottom: 0; left: 30%; border-left: 1px dashed var(--tf-border-strong); }
+    .gm .drift-tick-c { position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px solid var(--tf-text3); }
+    .gm .drift-tick-r { position: absolute; top: 0; bottom: 0; left: 70%; border-left: 1px dashed var(--tf-border-strong); }
+    .gm .drift-fill { position: absolute; top: 1px; bottom: 1px; border-radius: 999px; }
+
+    /* Trade type filter chips */
+    .trade-type-filter-btn {
+      padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--tf-border-strong); background: var(--tf-card); color: var(--tf-text2);
+      cursor: pointer; transition: all 0.12s; white-space: nowrap;
     }
-    #decisionSummary .ds-sep { color: rgba(255,255,255,0.35); margin: 0 8px; }
+    .trade-type-filter-btn.is-active {
+      background: var(--tf-brand); color: var(--tf-brand-fg); border-color: var(--tf-brand); font-weight: 600;
+    }
 
     /* 云端模式：CSS 隐藏 cloud-hide-col，覆盖异步渲染的 tbody 单元格 */
     html.cloud-mode .cloud-hide-col { display: none !important; }
 
-    @media (min-width: 1024px) {
-      .zone-row-3 {
-        display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-items: start;
-      }
-      .zone-row-3 > .zone-group { margin-bottom: 0; }
-      .zone-row-3 #triggerCards { grid-template-columns: 1fr !important; }
-      .zone-row-3 #toundanCashflowBlock .grid { grid-template-columns: repeat(2, 1fr) !important; }
-      .zone-row-3 #monthlyDashboard .grid { grid-template-columns: 1fr !important; }
-      .zone-row-3 #toundanList { grid-template-columns: 1fr !important; }
-      .zone-row-3 #insuranceBlock .grid { grid-template-columns: 1fr !important; }
-      .zone-row-3 #positionControlBlock .grid { grid-template-columns: 1fr !important; }
-      .zone-row-3 #riskBudgetBlock .flex { flex-direction: column; gap: 8px; }
+    /* Returns pending state */
+    .returns-pending #returnsCards, .returns-pending #returnsCards ~ *,
+    .returns-pending #returnsAthBadge, .returns-pending #periodToggleWrap { display: none !important; }
+    .returns-pending #accountStatus {
+      display: block; color: var(--tf-warn); background: var(--tf-warn-bg);
+      border: 1px solid rgba(180,83,9,0.22); padding: 12px 14px; border-radius: 10px; font-size: 13px;
     }
 
-    /* ===== Mobile Tab Bar (hidden on desktop) ===== */
+    /* Mobile Tab Bar (hidden on desktop) */
     #mobileTabBar { display: none; }
 
-    /* ===== Mobile Responsive (<640px, matches Tailwind sm breakpoint) ===== */
+    /* Mobile Responsive (<640px) */
     @media (max-width: 639px) {
-      /* --- Header --- */
       #mainNav { display: none; }
-      header { padding: 0.6rem 1rem !important; }
-      header h1 { font-size: 1.05rem; }
-
-      /* --- Bottom Tab Bar --- */
+      #desktopStatusGroup { display: none !important; }
+      #mobileStatusStrip { display: flex !important; }
       #mobileTabBar {
         display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 9999;
-        background: var(--deep-purple); justify-content: space-around; align-items: center;
-        padding: 0.25rem 0; padding-bottom: calc(0.25rem + env(safe-area-inset-bottom, 0px));
-        box-shadow: 0 -4px 16px rgba(0,0,0,0.25);
-        border-top: 1px solid rgba(191,169,96,0.3);
+        background: var(--tf-header); justify-content: space-around; align-items: center;
+        padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid rgba(197,168,88,0.35);
       }
       #mobileTabBar button {
         display: flex; flex-direction: column; align-items: center; gap: 2px;
-        background: none; border: none; color: rgba(255,255,255,0.55);
-        font-size: 10px; padding: 6px 0; min-width: 0; flex: 1;
-        transition: color .15s;
+        background: none; border: none; border-top: 2px solid transparent;
+        color: #CBD5E1; font-size: 10px; padding: 5px 0; min-width: 0; flex: 1;
       }
-      #mobileTabBar button i { font-size: 18px; }
-      #mobileTabBar button.mob-active { color: var(--champagne-gold); }
-      body { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)); }
-
-      /* --- Container --- */
-      .container-main { padding-left: 0.75rem; padding-right: 0.75rem; max-width: 100vw; box-sizing: border-box; }
-      main.container-main { padding-top: 1rem; }
-
-      /* --- Returns Cards 2-col --- */
-      #returnsCards { grid-template-columns: repeat(2, 1fr) !important; gap: 0.5rem; }
-      #returnsCards .returns-card { padding: 0.65rem; }
-      #returnsCards .returns-card .text-xl { font-size: 1.05rem; }
-      #returnsCards > :last-child { grid-column: 1 / -1; }
-
-      /* --- MWRR Compare Row stack --- */
-      #mwrrCompareRow { flex-direction: column; gap: 0.15rem; }
-
-      /* --- Risk Metrics compact --- */
-      #mwrrCompareRow + p + div { gap: 0.5rem; }
-      #mwrrCompareRow + p + div > div { padding: 0.65rem; }
-
-      /* --- Chart heights --- */
-      .h-80 { height: 200px !important; }
-      .h-48 { height: 140px !important; }
-      .h-64 { height: 180px !important; }
-      div[style*="height:340px"] { height: 220px !important; }
-
-      /* --- Strategy Driver grid --- */
-      #strategyDriverBlock .grid { grid-template-columns: 1fr !important; }
-
-      /* --- Allocation pies (now handled via Tailwind responsive classes in HTML) --- */
-
-      /* --- Tables: hide secondary cols, compact cells --- */
-      .col-shares, .col-avg, .col-amount, .col-commission, .col-type { display: none; }
-      table th, table td { padding: 6px 8px !important; font-size: 12px; }
-
-      /* --- Trade Summary 5-grid --- */
-      #tradeSummaryBar { gap: 0.4rem; }
-      #tradeSummaryBar > :last-child { grid-column: 1 / -1; }
-      #tradeSummaryBar .text-lg { font-size: 0.95rem; }
-
-      /* --- Modals full-width --- */
-      #modalFund > div, #modalTrade > div, #modalSmartPaste > div {
-        max-width: calc(100vw - 1.5rem) !important; padding: 1rem !important;
+      #mobileTabBar button i { font-size: 16px; }
+      #mobileTabBar button.mob-active { color: var(--tf-gold); border-top-color: var(--tf-gold); }
+      body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+      .container-main { padding-left: 12px; padding-right: 12px; max-width: 100vw; box-sizing: border-box; }
+      .h-80 { height: 210px !important; }
+      .h-48 { height: 145px !important; }
+      .h-64 { height: 185px !important; }
+      .col-shares, .col-avg, .col-amount, .col-commission { display: none; }
+      table th, table td { padding: 7px 8px !important; font-size: 12px; }
+      #modalFund > div, #modalTrade > div, #modalSmartPaste > div, #modalMethodology > div, #modalGhPat > div {
+        max-width: calc(100vw - 1.25rem) !important; padding: 16px !important;
       }
-      #modalTrade > div { max-height: 85vh; }
-
-      /* --- Zone layout mobile --- */
-      .zone-group { padding: 12px; margin-bottom: 14px; }
-      .zone-title { font-size: 13px; margin-bottom: 10px; padding-left: 10px; }
-      #decisionSummary { padding: 12px 14px; font-size: 13px; }
-
-      /* --- Reserve pool 5-grid --- */
-      #toundanCashflowBlock .grid { gap: 0.5rem; }
-      #toundanCashflowBlock .text-lg { font-size: 0.95rem; }
-
-      /* --- Review cards --- */
-      #reviewCards { gap: 0.5rem; }
-
-      /* --- Touch-friendly buttons --- */
-      button, [type="button"], [type="submit"] { min-height: 36px; }
-      .nav-btn, .sum-period-btn, .review-period-btn, .chart-cmp-btn, .trade-type-filter-btn { min-height: 32px; }
-
-      /* --- Tooltips wrap on mobile --- */
+      #modalTrade > div { max-height: 88vh; }
       .info-tip .info-tip-text { white-space: normal; min-width: 180px; max-width: 220px; }
-
-      /* --- Footer above tab bar --- */
-      footer { margin-bottom: 0; padding-bottom: 0.5rem; }
+      button, [type="button"], [type="submit"] { min-height: 34px; }
+      .tf-seg-btn, .trade-type-filter-btn, .sum-period-btn, .review-period-btn { min-height: 30px; }
     }
-
-    .gm{color:#30294c;font-size:14px;line-height:1.8;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-    .gm article,.gm details{background:white;border:1px solid #e4e0ee;border-radius:15px;padding:16px;margin:12px 0}
-    .gm .hero{background:linear-gradient(115deg,#36295e,#584889);color:white;border:0;padding:22px}
-    .gm h2{font-size:22px;font-weight:700}
-    .gm h3,.gm summary{font-weight:650;font-size:16px}
-    .gm summary,.gm button{cursor:pointer;color:#513f86}
-    .gm button,.gm input,.gm select{background:#f5f3fb;border-radius:7px;padding:7px 10px;margin:4px 2px;max-width:100%}
-    .gm button:hover{background:#e8e3f7}
-    .gm .pair,.gm .dims{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    .gm .dims{grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr))}
-    .gm .dims details{margin:0}
-    .gm table{width:100%;text-align:right;font-size:clamp(12px,3vw,14px)}
-    .gm td,.gm th{border-bottom:1px solid #eeeaf4;padding:9px 0}
-    .gm td:first-child,.gm th:first-child{text-align:left}
-    .gm .ring{width:min(90%,174px);aspect-ratio:1;border-radius:50%;margin:14px auto;mask:radial-gradient(transparent 48%,black 49%)}
-    .gm .gold{color:#ffe298}
-    .gm .note{color:#735419;background:#fff7df;border-radius:8px;padding:9px;margin:8px 0}
-    .gm label{display:block;margin:6px 0}
+    /* Modal surface in dark mode */
+    .tf-modal-panel { background: var(--tf-card); color: var(--tf-text1); border: 1px solid var(--tf-border); border-radius: 12px; box-shadow: 0 20px 50px rgba(15,23,42,0.28); }
   </style>
 </head>
 <body class="min-h-screen">
-  <header class="py-5 px-6 shadow-sm" style="background: var(--deep-purple); color: #fff;">
-    <div class="container-main flex items-center justify-between">
-      <h1 class="text-xl font-semibold"><i class="fas fa-chart-line mr-2" style="color: var(--champagne-gold);"></i>天府 v2.0 GMAS</h1>
-      <nav class="flex gap-1" id="mainNav">
-        <button type="button" class="nav-btn px-4 py-2 rounded transition" style="color: rgba(255,255,255,0.9); background: rgba(255,255,255,0.2);" data-section="returns" onclick="if(window.__navClick)window.__navClick('returns')">收益概览</button>
-        <button type="button" class="nav-btn px-4 py-2 rounded transition hover:bg-white/10" style="color: rgba(255,255,255,0.85);" data-section="allocation" onclick="if(window.__navClick)window.__navClick('allocation')">资产配置</button>
-        <button type="button" class="nav-btn px-4 py-2 rounded transition hover:bg-white/10" style="color: rgba(255,255,255,0.85);" data-section="history" onclick="if(window.__navClick)window.__navClick('history')">交易历史</button>
-        <button type="button" class="nav-btn px-4 py-2 rounded transition hover:bg-white/10" style="color: rgba(255,255,255,0.85);" data-section="signals" onclick="if(window.__navClick)window.__navClick('signals')">模型信号</button>
-        <button type="button" class="nav-btn px-4 py-2 rounded transition hover:bg-white/10" style="color: rgba(255,255,255,0.85);" data-section="review" onclick="if(window.__navClick)window.__navClick('review')">策略复盘</button>
-      </nav>
-    </div>
-    <!-- 全局数据新鲜度状态条 -->
-    <div class="container-main">
-      <div id="globalStatusBar" class="global-status-bar">
-        <span id="globalStatusTime"><span class="global-status-dot" style="background:#7CFC9B;"></span>行情基准日：--</span>
-        <span id="globalStatusVersion"><i class="fas fa-database" style="opacity:.85; margin-right:4px;"></i>数据版本：--</span>
-        <span id="globalStatusMode"><i class="fas fa-circle-notch fa-spin" style="opacity:.7; margin-right:4px;"></i>模式检测中…</span>
+  <!-- ==================== Institutional Single-Row Header ==================== -->
+  <header class="tf-header sticky top-0 z-30">
+    <div class="container-main px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="tf-logo-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C5A858" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+        </div>
+        <h1 class="text-base font-bold tracking-tight truncate text-white">天府 v2.0 GMAS</h1>
+        <span class="tf-num text-[11px] px-1.5 py-0.5 rounded font-semibold shrink-0" style="background: rgba(197,168,88,0.2); color: #E5C878;">V2.0</span>
       </div>
+
+      <nav class="flex items-center gap-0.5" id="mainNav" aria-label="主导航">
+        <button type="button" class="nav-btn is-active" data-section="returns" onclick="if(window.__navClick)window.__navClick('returns')">收益概览</button>
+        <button type="button" class="nav-btn" data-section="allocation" onclick="if(window.__navClick)window.__navClick('allocation')">资产配置</button>
+        <button type="button" class="nav-btn" data-section="history" onclick="if(window.__navClick)window.__navClick('history')">交易历史</button>
+        <button type="button" class="nav-btn" data-section="signals" onclick="if(window.__navClick)window.__navClick('signals')">模型信号</button>
+        <button type="button" class="nav-btn" data-section="review" onclick="if(window.__navClick)window.__navClick('review')">策略复盘</button>
+      </nav>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="desktopStatusGroup" class="hidden md:flex items-center">
+          <div id="globalStatusBar" class="global-status-bar tf-num">
+            <span id="globalStatusTime" class="tf-status-pill"><span class="global-status-dot" style="background:#34D399;"></span>行情基准日：--</span>
+            <span id="globalStatusVersion" class="tf-status-pill hidden xl:inline-flex"><i class="fas fa-database" style="opacity:.8;"></i>数据版本：--</span>
+            <span id="globalStatusMode" class="tf-status-pill"><i class="fas fa-circle-notch fa-spin" style="opacity:.7;"></i>检测中</span>
+          </div>
+        </div>
+        <button type="button" id="btnRefreshData" class="hidden tf-hdr-btn tf-hdr-btn-gold" onclick="if(window.__triggerRefresh)window.__triggerRefresh()"><i class="fas fa-rotate"></i><span>刷新数据</span></button>
+        <button type="button" class="btn-toggle-sensitive tf-hdr-btn" title="隐藏或显示敏感金额"><i class="fas fa-eye-slash"></i><span>一键隐藏</span></button>
+        <button type="button" id="btnThemeToggle" class="tf-hdr-btn" onclick="if(window.__toggleTheme)window.__toggleTheme()" title="切换日间冷石板 / 夜间模式" aria-label="切换夜间模式"><i class="fas fa-moon"></i></button>
+      </div>
+    </div>
+    <!-- Mobile compact status strip -->
+    <div id="mobileStatusStrip" class="hidden px-4 pb-2 items-center justify-between text-[11px] tf-num text-slate-300">
+      <span id="mobileStatusTime" class="flex items-center gap-1.5"><span class="global-status-dot" style="background:#34D399;"></span>基准日：--</span>
+      <span id="mobileStatusMode" style="color:#E5C878;">检测中</span>
     </div>
   </header>
 
-  <main class="container-main px-4 py-8">
-    <!-- ========== 1. 收益概览（Vanguard 布局：卡片 → 时间筛选 → 走势图）========== -->
-    <style>
-        .returns-pending #returnsCards, .returns-pending #returnsCards ~ *,
-        .returns-pending #returnsAthBadge, .returns-pending #chartCompareToggles { display:none !important; }
-        .returns-pending #accountStatus { color:#854d0e; background:#fffbeb; padding:10px 14px; border-radius:10px; font-size:14px; }
-      </style>
-      <section id="section-returns" class="section-content returns-pending">
-      <h2 class="text-lg font-semibold mb-4 flex flex-wrap items-center gap-x-3 gap-y-1" style="color: var(--deep-purple);">
-        <span>收益概览</span>
-        <span class="inline-flex flex-wrap gap-1" id="chartCompareToggles">
-          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="bench" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">60/25/15 基准</button>
-          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="qqq" style="background:var(--deep-purple);color:#fff;">QQQ 基准</button>
-          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="dca" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">同现金流定投</button>
-        </span>
-        <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')" title="指标口径说明"><i class="fas fa-circle-info"></i> 口径说明</button>
-        <span id="returnsAthBadge" class="ath-badge" style="display:none;"></span>
-      </h2>
-      <div class="rounded-xl p-4 mb-6" style="background: rgba(74,61,124,0.04); border-left: 3px solid var(--deep-purple);">
-        <p class="text-sm" style="color: #2d2a3e;">全账户收益包含证券和现金。<strong>时间加权收益率（TWR）</strong>反映扣除外部出入金影响后的表现。</p>
-        <p class="text-xs mt-1" style="color: var(--benchmark-gray);">切换时期后，期初持仓和现金沿用前一日收盘余额。买卖和佣金计入净值。</p>
-      </div>
-      <!-- 5 张收益卡片 -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8" id="returnsCards" title="时间加权收益率（TWR），排除出入金影响，与走势图口径一致">
-        <div class="returns-card p-5 cursor-pointer transition hover:shadow-lg" data-period="1d" onclick="if(window.__setPeriod)window.__setPeriod('1d')">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">1D</div>
-          <div class="text-sm mt-0.5" style="color: var(--benchmark-gray);">日涨跌</div>
-          <div class="text-xl font-bold mt-2" data-value="1d-pct" style="color: #2d2a3e;">暂无数据</div>
+  <main class="container-main px-4 py-5">
+    <!-- ========== 1. 收益概览（4 格个人财富锚点 + 仅 QQQ 基准同轴双窗格 + 五资产框架归因）========== -->
+    <section id="section-returns" class="section-content returns-pending">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--tf-text1);">收益概览</h2>
+          <span id="returnsAthBadge" class="ath-badge tf-num" style="display:none;"></span>
+          <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')"><i class="fas fa-circle-info"></i> 口径说明</button>
         </div>
-        <div class="returns-card p-5 cursor-pointer transition hover:shadow-lg" data-period="1m" onclick="if(window.__setPeriod)window.__setPeriod('1m')">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">MTD</div>
-          <div class="text-sm mt-0.5" style="color: var(--benchmark-gray);">本月涨跌</div>
-          <div class="text-xl font-bold mt-2" data-value="1m-pct" style="color: #2d2a3e;">暂无数据</div>
-        </div>
-        <div class="returns-card p-5 cursor-pointer transition hover:shadow-lg card-highlight" data-period="1y" onclick="if(window.__setPeriod)window.__setPeriod('1y')">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--deep-purple);">YTD</div>
-          <div class="text-sm mt-0.5" style="color: var(--deep-purple);">本年涨跌</div>
-          <div class="text-xl font-bold mt-2" data-value="1y-pct" style="color: #2d2a3e;">暂无数据</div>
-        </div>
-        <div class="returns-card p-5 cursor-pointer transition hover:shadow-lg" data-period="1y-roll" onclick="if(window.__setPeriod)window.__setPeriod('1y-roll')">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">1Y</div>
-          <div class="text-sm mt-0.5" style="color: var(--benchmark-gray);">近1年涨跌</div>
-          <div class="text-xl font-bold mt-2" data-value="1y-roll-pct" style="color: #2d2a3e;">暂无数据</div>
-        </div>
-        <div class="returns-card p-5 cursor-pointer transition hover:shadow-lg" data-period="since" onclick="if(window.__setPeriod)window.__setPeriod('since')">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">Since Inception</div>
-          <div class="text-sm mt-0.5" style="color: var(--benchmark-gray);">发布以来</div>
-          <div class="text-xl font-bold mt-2" data-value="since-pct" style="color: #2d2a3e;">暂无数据</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="accountEraMount" class="flex flex-wrap items-center gap-2">
+            <select id="accountEra" class="tf-select" aria-label="账本时期">
+              <option value="all">账本时期：全部</option>
+              <option value="gmas">v2.0 GMAS 时期</option>
+              <option value="v131">v1.3.1 历史时期</option>
+            </select>
+          </div>
+          <div id="periodToggleWrap" class="tf-seg tf-num" role="group" aria-label="收益统计周期">
+            <button type="button" class="tf-seg-btn period-btn" data-period="1d" onclick="if(window.__setPeriod)window.__setPeriod('1d')">1D</button>
+            <button type="button" class="tf-seg-btn period-btn" data-period="1m" onclick="if(window.__setPeriod)window.__setPeriod('1m')">MTD</button>
+            <button type="button" class="tf-seg-btn period-btn active" data-period="1y" onclick="if(window.__setPeriod)window.__setPeriod('1y')">YTD</button>
+            <button type="button" class="tf-seg-btn period-btn" data-period="1y-roll" onclick="if(window.__setPeriod)window.__setPeriod('1y-roll')">1Y</button>
+            <button type="button" class="tf-seg-btn period-btn" data-period="since" onclick="if(window.__setPeriod)window.__setPeriod('since')">ALL</button>
+          </div>
         </div>
       </div>
-      <!-- 收益率对比行 -->
-      <div class="flex items-center gap-6 mb-4 px-1" id="mwrrCompareRow">
-        <div class="text-sm" style="color: var(--benchmark-gray);" title="排除出入金影响，纯粹反映投资策略表现">
-          <span class="font-medium" style="color: var(--deep-purple);">收益率</span>（时间加权）
-          <span class="font-bold ml-1" id="mwrrTwrValue" style="color: #2d2a3e;">--</span>
+
+      <p id="accountStatus" role="status" class="text-xs mb-3" style="color: var(--tf-text3);"></p>
+
+      <!-- 4 格个人财富 Hero 栏（单一主收益率卡，移除双卡 TWR/MWRR 干扰）-->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4" id="returnsCards">
+        <div class="tf-card p-3.5">
+          <div class="text-xs font-semibold" style="color: var(--tf-text3);">账户总净值 (NLV)</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left" id="heroNavValue">--</div>
+          <div class="text-[11px] sm:text-xs mt-1 tf-num leading-snug break-words" id="heroNavSub" style="color: var(--tf-text3);">含证券市值与美元纯现金</div>
         </div>
-        <div class="text-xs" style="color: var(--benchmark-gray);" title="考虑出入金时机，反映实际资金回报">
-          <span class="font-medium">实际盈亏率</span>（资金加权）
-          <span class="font-medium ml-1" id="mwrrMwrrValue" style="color: var(--benchmark-gray);">--</span>
+        <div class="tf-card p-3.5">
+          <div class="text-xs font-semibold" id="heroPnlLabel" style="color: var(--tf-text3);">YTD 区间净盈亏</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left" id="heroPnlValue">--</div>
+          <div class="text-[11px] sm:text-xs mt-1 leading-snug break-words" id="heroPnlSub" style="color: var(--tf-text3);">扣除外部出入金脉冲</div>
         </div>
-      </div>
-      <!-- 风险指标 -->
-      <p class="text-xs mb-2" style="color: var(--benchmark-gray);">以下指标随上方所选时段计算</p>
-      <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
-        <div class="rounded-xl shadow-sm p-4" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">最大回撤（Max Drawdown）<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">从峰值到谷底的最大跌幅<br>下方为同一时段 60% QQQ + 25% BRK.B + 15% IAU（季度再平衡）基准的最大回撤，便于对比</span></span></div>
-          <div class="text-lg font-bold mt-1" id="riskMaxDrawdown" style="color: #2d2a3e;">--</div>
-          <div class="text-xs mt-0.5" id="riskDDCompare" style="color: var(--benchmark-gray);">--</div>
+        <div class="tf-card p-3.5" style="border-left: 3px solid var(--tf-brand);">
+          <div class="text-xs font-semibold" id="heroRetLabel" style="color: var(--tf-text3);">YTD 区间收益率</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left" id="heroRetValue">--</div>
+          <div class="text-[11px] sm:text-xs mt-1 tf-num font-semibold leading-snug break-words" id="heroRetSub" style="color: var(--tf-text2);">同期 QQQ --</div>
         </div>
-        <div class="rounded-xl shadow-sm p-4" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">夏普（Sharpe）<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">年化 ≈√252×日超额收益均值÷日波动（样本标准差）<br>无风险取一年期美债，按 252 交易日复利拆为日利率<br>&gt;1 优秀 · 0.5~1 良好 · 0~0.5 一般 · &lt;0 偏弱</span></span></div>
-          <div class="text-lg font-bold mt-1" id="riskSharpe" style="color: #2d2a3e;">--</div>
-          <div class="text-xs mt-0.5" id="riskSharpeNote" style="color: var(--benchmark-gray);">--</div>
-        </div>
-        <div class="rounded-xl shadow-sm p-4" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">Sortino（索提诺）<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">与夏普类似，但波动只计「坏波动」——日收益低于无风险的部分；无风险取一年期美债，与夏普同口径。年化 ≈√252×日超额收益均值÷日下行偏差。若时段内几乎没有低于无风险的交易日则无法定义，显示为 —。<br>下方为混合基准在同一时段、同一无风险口径下的 Sortino。</span></span></div>
-          <div class="text-lg font-bold mt-1" id="riskSortino" style="color: #2d2a3e;">--</div>
-          <div class="text-xs mt-0.5" id="riskSortinoBench" style="color: var(--benchmark-gray);">同期混合基准 —</div>
-        </div>
-        <div class="rounded-xl shadow-sm p-4" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">Alpha（阿尔法）<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">Jensen Alpha：区间总收益相对 CAPM（含同期复利无风险）的超额<br>无风险取一年期美债<br>&gt;0 优于模型预期 · &lt;0 劣于模型预期</span></span></div>
-          <div class="text-lg font-bold mt-1" id="riskAlpha" style="color: #2d2a3e;">--</div>
-          <div class="text-xs mt-0.5" id="riskAlphaNote" style="color: var(--benchmark-gray);">CAPM（含无风险）相对混合基准，%</div>
-        </div>
-        <div class="rounded-xl shadow-sm p-4" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="text-xs uppercase tracking-wide" style="color: var(--benchmark-gray);">Beta（贝塔）<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">组合对混合基准日收益的 OLS 回归斜率（协方差/方差与之一致）<br>=1 近似同步波动 · &lt;1 偏低波 · &gt;1 偏高波<br>下方 Calmar 为组合在同期的卡玛比率（年化几何收益÷最大回撤）</span></span></div>
-          <div class="text-lg font-bold mt-1" id="riskBeta" style="color: #2d2a3e;">--</div>
-          <div class="text-xs mt-0.5" id="riskBetaNote" style="color: var(--benchmark-gray);">--</div>
+        <div class="tf-card p-3.5">
+          <div class="text-xs font-semibold" style="color: var(--tf-text3);">GMAS 档位 &amp; 名义敞口</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left flex flex-wrap items-baseline gap-x-1.5" id="heroGearValue" style="color: var(--tf-brand);">--</div>
+          <div class="text-[11px] sm:text-xs mt-1 leading-snug break-words" id="heroGearSub" style="color: var(--tf-text2);">2×QLD + QQQM</div>
         </div>
       </div>
-      <!-- 月度收益热力图 -->
-      <div class="rounded-xl p-6 shadow-sm mt-6" id="monthlyHeatBlock" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-        <div class="flex flex-wrap items-center gap-2 mb-2"><h3 class="text-md font-medium" style="color: var(--deep-purple);">月度收益热力图（TWR）</h3></div>
-        <p class="text-xs mb-3" style="color: var(--benchmark-gray);">年×月矩阵展示各自然月组合收益；右侧为全年汇总。红绿配色，一眼识别季节性与最差月份。</p>
-        <div class="overflow-x-auto">
-          <table class="heat-table" id="monthlyHeatTable"><tbody><tr><td class="text-sm" style="color:var(--benchmark-gray);">加载中…</td></tr></tbody></table>
-        </div>
-      </div>
-      <!-- 走势图 -->
-      <div class="rounded-xl p-6 shadow-sm" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-        <div class="flex flex-wrap items-center gap-2 mb-3">
-          <button type="button" class="heat-cmp-btn px-2 py-1 rounded text-xs" data-mode="all" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">热力图全部对比</button>
-          <span id="dcaExplainNote" class="hidden text-xs ml-2" style="color:var(--benchmark-gray);">同现金流定投按账户外部出入金模拟，区别于旧年度计划。</span>
+
+      <!-- 同轴双窗格：收益率 vs QQQ 基准 + 水下回撤 -->
+      <div class="tf-card p-4 mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold" style="color: var(--tf-text1);">账户收益率与同轴水下回撤（对比 QQQ 基准）</h3>
+            <p class="text-xs" style="color: var(--tf-text3);">上窗格：账户收益率 vs QQQ 基准；下窗格：同时间轴组合水下回撤 vs QQQ 回撤虚线</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs tf-num">
+            <span class="flex items-center gap-1.5 font-semibold" style="color: var(--tf-text1);"><span class="inline-block w-4 h-0.5" style="background: var(--tf-brand);"></span><span id="legendPortRet">账户组合 --</span></span>
+            <span class="flex items-center gap-1.5" style="color: var(--tf-text2);"><span class="inline-block w-4 h-0.5" style="background: #2563EB;"></span><span id="legendQqqRet">QQQ 基准 --</span></span>
+            <label id="accountTheoryLabel" class="hidden flex items-center gap-1 cursor-pointer" style="color: var(--tf-text2);"><input type="checkbox" id="accountTheory" /> GMAS 理论组合</label>
+          </div>
         </div>
         <div class="h-80 relative">
           <canvas id="chartReturns"></canvas>
-          <div id="chartReturnsPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color: var(--benchmark-gray);">暂无数据</div>
+          <div id="chartReturnsPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color: var(--tf-text3);">暂无数据</div>
+        </div>
+        <div class="mt-3 pt-3 border-t" style="border-color: var(--tf-border);">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-semibold" style="color: var(--tf-text3);">水下回撤（Drawdown Series）</span>
+            <span class="flex flex-wrap items-center gap-3 text-[11px]" style="color: var(--tf-text3);">
+              <span class="inline-flex items-center gap-1"><span class="inline-block w-3 h-2 rounded-sm" style="background: rgba(200,51,51,0.22); border-top: 1.5px solid var(--tf-neg);"></span>账户组合</span>
+              <span class="inline-flex items-center gap-1"><span class="inline-block w-3.5 border-t-2 border-dashed" style="border-color: #2563EB;"></span>QQQ 基准</span>
+            </span>
+          </div>
+          <div class="h-48 relative">
+            <canvas id="chartDrawdown"></canvas>
+            <div id="chartDrawdownPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color: var(--tf-text3);">暂无数据</div>
+          </div>
+        </div>
+        <div id="top3DrawdownBlock" class="mt-3 pt-3 border-t" style="border-color: var(--tf-border);">
+          <div class="text-xs font-semibold mb-2" style="color: var(--tf-text3);">区间最大 3 次回撤事件</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="top3DrawdownList">
+            <p class="text-xs col-span-full" style="color: var(--tf-text3);">暂无数据</p>
+          </div>
         </div>
       </div>
-      <!-- 策略驱动力归因（走势图下方）-->
-      <div class="rounded-xl p-5 shadow-sm mt-6" id="strategyDriverBlock" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-        <h3 class="text-md font-medium" style="color: var(--deep-purple);">策略驱动力归因 (Since Inception)</h3>
-        <p class="text-xs mb-3" style="color: var(--benchmark-gray);">按交易类型拆解组合盈亏贡献：各类型交易的浮动盈亏合计 / 组合总市值。点击各板块查看交易明细。</p>
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-center">
-          <div class="flex justify-center"><canvas id="chartStrategyDriver" width="140" height="140"></canvas></div>
-          <div class="sm:col-span-3" id="driverLabels"></div>
+
+      <!-- 风险指标 (vs QQQ) + 五资产框架分布与快捷归因 -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+        <div class="tf-card p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="text-sm font-bold" style="color: var(--tf-text1);">风险调整收益指标（统一相对 QQQ 基准）</h3>
+            <span class="text-xs tf-num" id="riskRfBadge" style="color: var(--tf-text3);">无风险 DGS1 --</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div class="p-3 rounded-lg" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+              <div class="text-[11px] font-semibold" style="color: var(--tf-text3);">最大回撤 MAX DD<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">峰值到谷底的最大跌幅；下方对比同期 QQQ 基准</span></span></div>
+              <div class="tf-num text-lg font-bold mt-1 text-left" id="riskMaxDrawdown" style="color: var(--tf-neg);">--</div>
+              <div class="text-[11px] mt-0.5 truncate" id="riskDDCompare" style="color: var(--tf-text2);">同期 QQQ --</div>
+            </div>
+            <div class="p-3 rounded-lg" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+              <div class="text-[11px] font-semibold" style="color: var(--tf-text3);">夏普比率 SHARPE<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">年化超额收益均值 ÷ 日波动（样本标准差）</span></span></div>
+              <div class="tf-num text-lg font-bold mt-1 text-left" id="riskSharpe">--</div>
+              <div class="text-[11px] mt-0.5 truncate" id="riskSharpeNote" style="color: var(--tf-text2);">--</div>
+            </div>
+            <div class="p-3 rounded-lg" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+              <div class="text-[11px] font-semibold" style="color: var(--tf-text3);">索提诺 SORTINO<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">仅计日收益低于无风险利率的下行波动</span></span></div>
+              <div class="tf-num text-lg font-bold mt-1 text-left" id="riskSortino">--</div>
+              <div class="text-[11px] mt-0.5 truncate" id="riskSortinoBench" style="color: var(--tf-text2);">同期 QQQ --</div>
+            </div>
+            <div class="p-3 rounded-lg" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+              <div class="text-[11px] font-semibold" style="color: var(--tf-text3);">詹森阿尔法 ALPHA<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">CAPM 含无风险相对 QQQ 基准超额</span></span></div>
+              <div class="tf-num text-lg font-bold mt-1 text-left" id="riskAlpha">--</div>
+              <div class="text-[11px] mt-0.5 truncate" id="riskAlphaNote" style="color: var(--tf-text2);">CAPM 相对 QQQ</div>
+            </div>
+            <div class="p-3 rounded-lg" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+              <div class="text-[11px] font-semibold" style="color: var(--tf-text3);">贝塔系数 BETA<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">对 QQQ 日收益的回归斜率</span></span></div>
+              <div class="tf-num text-lg font-bold mt-1 text-left" id="riskBeta">--</div>
+              <div class="text-[11px] mt-0.5 truncate" id="riskBetaNote" style="color: var(--tf-text2);">相对 QQQ 敏感度</div>
+            </div>
+            <div class="p-3 rounded-lg" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+              <div class="text-[11px] font-semibold" style="color: var(--tf-text3);">卡玛比率 CALMAR<span class="info-tip"><i class="fas fa-circle-info"></i><span class="info-tip-text">年化几何收益 ÷ 最大回撤</span></span></div>
+              <div class="tf-num text-lg font-bold mt-1 text-left" id="riskCalmar" style="color: var(--tf-brand);">--</div>
+              <div class="text-[11px] mt-0.5 truncate" id="riskCalmarNote" style="color: var(--tf-text2);">年化几何收益÷回撤</div>
+            </div>
+          </div>
         </div>
-        <div id="driverDetailPanel" class="mt-4 hidden"></div>
-      </div>
-      <!-- Drawdown Series 图表 -->
-      <div class="rounded-xl p-6 shadow-sm mt-6" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-        <h3 class="text-md font-medium mb-3" style="color: var(--deep-purple);">Drawdown Series（回撤走势）</h3>
-        <div class="h-48 relative">
-          <canvas id="chartDrawdown"></canvas>
-          <div id="chartDrawdownPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color: var(--benchmark-gray);">暂无数据</div>
+
+        <div class="tf-card p-4" id="strategyDriverBlock">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="text-sm font-bold" style="color: var(--tf-text1);">五资产分布与归因快捷入口</h3>
+            <span class="text-xs" style="color: var(--tf-text3);">点击资产查看走势与买卖点</span>
+          </div>
+          <div id="assetDriverBars" class="space-y-2">
+            <p class="text-xs" style="color: var(--tf-text3);">加载中…</p>
+          </div>
+          <div id="legacyDriverFootnote" class="hidden mt-3 pt-2.5 border-t text-[11px] tf-num" style="border-color: var(--tf-border); color: var(--tf-text3);"></div>
         </div>
       </div>
-      <!-- Top-3 回撤明细 -->
-      <div class="rounded-xl p-6 shadow-sm mt-4" id="top3DrawdownBlock" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-        <h3 class="text-md font-medium mb-3" style="color: var(--deep-purple);">历史最大 3 次回撤</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" id="top3DrawdownList">
-          <p class="text-sm col-span-full" style="color: var(--benchmark-gray);">暂无数据</p>
+
+      <!-- 月度收益热力矩阵（仅组合 vs QQQ） -->
+      <div class="tf-card p-4" id="monthlyHeatBlock">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-bold" style="color: var(--tf-text1);">月度收益热力矩阵（账户组合 vs QQQ 基准 · %）</h3>
+          <span class="text-xs" style="color: var(--tf-text3);">自然月复利汇总</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="heat-table" id="monthlyHeatTable"><tbody><tr><td class="text-xs p-2" style="color: var(--tf-text3);">加载中…</td></tr></tbody></table>
         </div>
       </div>
     </section>
@@ -423,303 +514,296 @@
     <!-- ========== 2. 资产配置 ========== -->
     <section id="section-allocation" class="section-content hidden">
       <div class="gm" id="gm-allocation" aria-live="polite">加载中…</div>
-      <div id="assetAnalysisPanel" class="hidden mt-6 transition-all" style="overflow:hidden;">
-        <div class="rounded-xl shadow-sm p-6" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <div class="flex justify-between items-center mb-4">
-            <h3 id="analysisTitle" class="text-md font-medium" style="color: var(--deep-purple);">盈亏归因分析</h3>
-            <button type="button" id="closeAnalysis" class="px-3 py-1 rounded text-sm transition" style="color: var(--benchmark-gray); border: 1px solid rgba(74,61,124,0.15);">收起</button>
-          </div>
-          <div class="grid grid-cols-1 lg:grid-cols-4 gap-4">
-            <div class="lg:col-span-3 relative" style="height:340px;">
-              <canvas id="chartAssetAnalysis"></canvas>
-              <div id="chartAnalysisPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color:var(--benchmark-gray);">加载中…</div>
+      <div id="assetAnalysisPanel" class="hidden mt-4">
+        <div class="tf-card p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 id="analysisTitle" class="text-sm font-bold" style="color: var(--tf-text1);">周期内价格曲线与买卖点归因</h3>
+              <div id="analysisAssetQuickPills" class="flex flex-wrap gap-1"></div>
             </div>
-            <div id="analysisMetrics" class="flex flex-col gap-3"></div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="tf-seg tf-num" id="analysisRangeGroup" role="group" aria-label="单标的曲线周期">
+                <button type="button" class="tf-seg-btn analysis-range-btn" data-ar="3m">3M</button>
+                <button type="button" class="tf-seg-btn analysis-range-btn" data-ar="6m">6M</button>
+                <button type="button" class="tf-seg-btn analysis-range-btn is-active" data-ar="1y">1Y</button>
+                <button type="button" class="tf-seg-btn analysis-range-btn" data-ar="all">ALL</button>
+              </div>
+              <button type="button" id="closeAnalysis" class="px-2.5 py-1 rounded text-xs font-medium cursor-pointer" style="background: var(--tf-subtle); color: var(--tf-text2); border: 1px solid var(--tf-border);">收起 ✕</button>
+            </div>
           </div>
-          <p class="text-xs mt-2 px-1" style="color: var(--benchmark-gray);">注：分红再投资、合股拆股不计入上图「加仓」散点，已计入持仓股数与 VWAC 曲线。</p>
-          <div id="analysisTradeTable" class="mt-5"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div class="lg:col-span-9 p-3 rounded-lg" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+              <div class="relative" style="height: 290px;">
+                <canvas id="chartAssetAnalysis"></canvas>
+                <div id="chartAnalysisPlaceholder" class="absolute inset-0 flex items-center justify-center text-xs" style="color: var(--tf-text3);">加载中…</div>
+              </div>
+              <div id="analysisPointNote" class="mt-2 px-2.5 py-1.5 rounded text-xs tf-num font-medium" style="background: var(--tf-card); border: 1px solid var(--tf-border); color: var(--tf-brand);">点击图上 ▲买入 / ▼卖出 标记点可查看单笔成交快照</div>
+            </div>
+            <div id="analysisMetrics" class="lg:col-span-3 flex flex-col gap-2.5 tf-num"></div>
+          </div>
+          <p class="text-[11px] mt-2" style="color: var(--tf-text3);">注：分红再投资与合股拆股不计入买卖散点，已计入持仓股数与 VWAC 曲线；卖出标记来自公开成交流水。</p>
+          <div id="analysisTradeTable" class="mt-3"></div>
         </div>
       </div>
     </section>
 
     <!-- ========== 3. 交易历史 ========== -->
     <section id="section-history" class="section-content hidden">
-      <div id="bannerRestartBackend" class="hidden mb-4 p-3 rounded text-sm" style="background: #fff8e6; border: 1px solid var(--champagne-gold); color: #5c4a00;">
-        <strong>编辑/删除需要新版后端。</strong>请在本项目目录打开终端，先按 <kbd class="px-1 rounded" style="background: rgba(191,169,96,0.3);">Ctrl+C</kbd> 停止当前服务，再执行：<code class="px-1 rounded" style="background: rgba(191,169,96,0.3);">python3 run.py</code>，然后刷新本页。
+      <div id="bannerRestartBackend" class="hidden mb-3 p-3 rounded-lg text-xs" style="background: var(--tf-warn-bg); border: 1px solid rgba(180,83,9,0.28); color: var(--tf-warn);">
+        <strong>编辑/删除需要新版后端。</strong>请在本项目目录停止当前服务后执行 <code class="px-1 rounded" style="background: rgba(180,83,9,0.12);">python3 run.py</code>，再刷新本页。
       </div>
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-semibold flex flex-wrap items-center gap-x-3 gap-y-1" style="color: var(--deep-purple);">
-          <span>交易历史</span>
+      <div id="toastRefresh" class="hidden mb-3 px-3 py-2 rounded-lg text-xs"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--tf-text1);">出入金与交易流水账本</h2>
           <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')"><i class="fas fa-circle-info"></i> 口径说明</button>
-        </h2>
-        <div class="flex items-center gap-2">
-          <span id="historyDataAsOf" class="text-xs" style="color: var(--benchmark-gray);"></span>
-          <button type="button" id="btnRefreshData" class="hidden px-3 py-1.5 rounded text-sm transition" style="background: var(--champagne-gold); color: #2d2a3e;" onclick="if(window.__triggerRefresh)window.__triggerRefresh()"><i class="fas fa-rotate mr-1"></i>刷新数据</button>
-          <button type="button" class="btn-toggle-sensitive px-4 py-2 rounded text-sm transition" style="background: #fff; color: var(--deep-purple); border: 1px solid var(--deep-purple);">一键隐藏</button>
+          <span id="historyDataAsOf" class="text-xs tf-num" style="color: var(--tf-text3);"></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="tradeEra" class="tf-select" aria-label="账本时期">
+            <option value="all">账本时期：全部</option>
+            <option value="gmas">v2.0 GMAS 时期</option>
+            <option value="v131">v1.3.1 历史时期</option>
+          </select>
+          <div class="tf-seg" role="group" aria-label="汇总周期">
+            <button type="button" class="sum-period-btn tf-seg-btn is-active" data-period="all">全部</button>
+            <button type="button" class="sum-period-btn tf-seg-btn" data-period="year">本年</button>
+            <button type="button" class="sum-period-btn tf-seg-btn" data-period="month">本月</button>
+          </div>
         </div>
       </div>
-      <div id="toastRefresh" class="hidden mb-3 px-3 py-2 rounded text-sm"></div>
-      <!-- 交易汇总统计 -->
-      <label class="flex items-center gap-2 mb-3 text-sm">账本时期
-        <select id="tradeEra" class="rounded border p-1">
-          <option value="all">全部</option><option value="v131">v1.3.1 时期</option><option value="gmas">v2.0 GMAS 时期</option>
-        </select>
-        <span id="tradeCount" class="text-xs"></span>
-      </label>
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4" id="tradeSummaryBar">
-        <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">总入金</div><div class="text-lg font-bold mt-1" id="sumInflow" style="color:var(--deep-purple);">--</div></div>
-        <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">总出金</div><div class="text-lg font-bold mt-1" id="sumOutflow" style="color:#dc2626;">--</div></div>
-        <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">总佣金</div><div class="text-lg font-bold mt-1" id="sumCommission" style="color:#2d2a3e;">--</div></div>
-        <div class="rounded-xl p-3" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);"><div class="text-xs" style="color:var(--benchmark-gray);">资金利用率</div><div class="text-lg font-bold mt-1" id="sumCashUtil" style="color:var(--champagne-gold);">--</div><div class="text-xs mt-0.5" style="color:rgba(138,145,153,0.7);font-style:italic;">期末非 BOXX 证券市值 / 含现金净值</div></div>
-        <div class="rounded-xl p-3 flex items-center justify-center gap-1" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">
-          <button type="button" class="sum-period-btn px-2 py-1 rounded text-xs" data-period="all" style="background:var(--deep-purple);color:#fff;">全部</button>
-          <button type="button" class="sum-period-btn px-2 py-1 rounded text-xs" data-period="year" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本年</button>
-          <button type="button" class="sum-period-btn px-2 py-1 rounded text-xs" data-period="month" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本月</button>
+
+      <!-- 4 格资金汇总卡 -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4" id="tradeSummaryBar">
+        <div class="tf-card p-3.5">
+          <div class="text-xs font-semibold" style="color: var(--tf-text3);">累计总入金</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left" id="sumInflow" style="color: var(--tf-text1);">--</div>
+          <div class="text-[11px] mt-1" id="sumInflowSub" style="color: var(--tf-text3);">外部现金转入</div>
+        </div>
+        <div class="tf-card p-3.5">
+          <div class="text-xs font-semibold" style="color: var(--tf-text3);">累计总出金</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left" id="sumOutflow" style="color: var(--tf-neg);">--</div>
+          <div class="text-[11px] mt-1" style="color: var(--tf-text3);">外部现金转出</div>
+        </div>
+        <div class="tf-card p-3.5">
+          <div class="text-xs font-semibold" style="color: var(--tf-text3);">累计佣金 &amp; 成交笔数</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left" id="sumCommission" style="color: var(--tf-brand);">--</div>
+          <div class="text-[11px] mt-1 tf-num" id="tradeCount" style="color: var(--tf-text3);">--</div>
+        </div>
+        <div class="tf-card p-3.5">
+          <div class="text-xs font-semibold" style="color: var(--tf-text3);">风险仓位利用率</div>
+          <div class="tf-num text-lg sm:text-xl font-bold mt-1 text-left" id="sumCashUtil" style="color: var(--tf-gold-text);">--</div>
+          <div class="text-[11px] mt-1" style="color: var(--tf-text3);">期末非 BOXX 市值 ÷ 含现金净值</div>
         </div>
       </div>
-      <!-- 交易日历热力图 -->
-      <div class="rounded-xl p-4 mb-4 shadow-sm" id="tradeCalendarBlock" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h3 class="text-sm font-medium" style="color:var(--deep-purple);">交易日历热力图</h3>
-          <span id="tradeCalendarModeNote" class="text-xs" style="color:var(--benchmark-gray);">色深 = 当日交易强度</span>
+
+      <!-- 交易活跃度日历 -->
+      <div class="tf-card p-3.5 mb-4" id="tradeCalendarBlock">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
+          <span class="font-bold" style="color: var(--tf-text1);">交易活跃度日历</span>
+          <span id="tradeCalendarModeNote" style="color: var(--tf-text3);">色深 = 当日交易强度</span>
         </div>
         <div class="cal-wrap">
-          <div class="cal-weekday"><span style="height:12px;"></span><span style="height:12px;">一</span><span style="height:12px;"></span><span style="height:12px;">三</span><span style="height:12px;"></span><span style="height:12px;">五</span><span style="height:12px;"></span></div>
+          <div class="cal-weekday"><span style="height:11px;"></span><span style="height:11px;">一</span><span style="height:11px;"></span><span style="height:11px;">三</span><span style="height:11px;"></span><span style="height:11px;">五</span><span style="height:11px;"></span></div>
           <div class="cal-grid" id="tradeCalendarGrid"></div>
         </div>
       </div>
-      <div class="flex gap-2 mb-4 border-b" style="border-color: rgba(74,61,124,0.15);">
-        <button type="button" class="history-tab tab-active px-4 py-2 text-sm font-medium" data-tab="fund" style="color: var(--deep-purple);" onclick="if(window.__historyTab)window.__historyTab('fund')">出入金记录</button>
-        <button type="button" class="history-tab px-4 py-2 text-sm font-medium" data-tab="trades" style="color: var(--benchmark-gray);" onclick="if(window.__historyTab)window.__historyTab('trades')">交易明细</button>
-      </div>
-      <!-- 出入金记录 -->
-      <div id="panel-fund" class="history-panel">
-        <div class="mb-4">
-          <button type="button" id="btnAddFund" class="px-4 py-2 rounded text-sm transition" style="background: var(--deep-purple); color: #fff;" onclick="if(window.__openModal)window.__openModal('modalFund')"><i class="fas fa-plus mr-1"></i>批量添加</button>
-        </div>
-        <div class="overflow-x-auto rounded-xl shadow-sm" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <table class="w-full text-sm">
-            <thead style="background: var(--light-purple-bg);">
-              <tr>
-                <th class="text-left p-3 cursor-pointer" data-sort="date">日期 <i class="fas fa-sort text-slate-400"></i></th>
-                <th class="text-right p-3">金额(USD)</th>
-                <th class="text-left p-3">备注</th>
-                <th class="text-left p-3 w-28 cloud-hide-col">操作</th>
-              </tr>
-            </thead>
-            <tbody id="fundTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-      <!-- 交易明细 -->
-      <div id="panel-trades" class="history-panel hidden">
-        <div id="toastCorpSync" class="hidden mb-2 px-3 py-2 rounded text-sm" style="background:#ecfdf5;border:1px solid #0d9488;color:#0f766e;"></div>
-        <div class="mb-3 flex gap-3 flex-wrap items-center justify-between text-sm">
-          <div class="flex gap-3 flex-wrap items-center min-w-0">
-            <div class="flex items-center gap-2">
-              <span style="color: var(--benchmark-gray);">标的</span>
-              <select id="tradeFilterSymbol" class="px-3 py-1.5 rounded-lg text-sm" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">
-                <option value="__all__">全部</option>
-              </select>
-            </div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <span style="color: var(--benchmark-gray);">类型</span>
-              <div id="tradeFilterTypeGroup" class="flex gap-1 flex-wrap">
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="__all__" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">全部</button>
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="定投" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">定投</button>
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="再平衡" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">再平衡</button>
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="投弹" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">投弹</button>
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="投机" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">投机</button>
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="现金管理" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">现金管理</button>
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="分红" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">分红</button>
-                <button type="button" class="trade-type-filter-btn px-2 py-1 rounded text-xs transition" data-type="合股拆股" aria-pressed="false" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">合股拆股</button>
-              </div>
-            </div>
+
+      <!-- Blotter Card -->
+      <div class="tf-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5 mb-3" style="border-color: var(--tf-border);">
+          <div class="flex gap-5 text-sm">
+            <button type="button" class="history-tab tab-active pb-1.5 font-semibold" data-tab="trades" onclick="if(window.__historyTab)window.__historyTab('trades')">交易明细</button>
+            <button type="button" class="history-tab pb-1.5 font-medium" data-tab="fund" style="color: var(--tf-text3);" onclick="if(window.__historyTab)window.__historyTab('fund')">出入金记录</button>
           </div>
-          <div class="flex gap-2 flex-wrap items-center justify-end shrink-0 ml-auto">
-            <button type="button" id="btnAddTrade" class="px-4 py-2 rounded text-sm transition whitespace-nowrap" style="background: var(--deep-purple); color: #fff;" onclick="if(window.__openModal)window.__openModal('modalTrade')"><i class="fas fa-plus mr-1"></i>添加交易</button>
-            <button type="button" id="btnSmartPaste" class="px-4 py-2 rounded text-sm transition whitespace-nowrap" style="background: #fff; color: var(--deep-purple); border: 1px solid var(--deep-purple);" onclick="if(window.__openModal)window.__openModal('modalSmartPaste')"><i class="fas fa-paste mr-1"></i>智能粘贴</button>
-            <button type="button" id="btnSyncCorpActions" class="px-4 py-2 rounded text-sm transition whitespace-nowrap" style="background: var(--champagne-gold); color: #2d2a3e; border: 1px solid rgba(191,169,96,0.5);" title="从 Yahoo Finance 拉取分红与拆股并写入交易表"><i class="fas fa-rotate mr-1"></i>同步分红/拆股</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnAddFund" class="hidden tf-btn-primary px-3 py-1.5 text-xs" onclick="if(window.__openModal)window.__openModal('modalFund')"><i class="fas fa-plus mr-1"></i>添加出入金</button>
+            <button type="button" id="btnAddTrade" class="tf-btn-primary px-3 py-1.5 text-xs" onclick="if(window.__openModal)window.__openModal('modalTrade')"><i class="fas fa-plus mr-1"></i>添加交易</button>
+            <button type="button" id="btnSmartPaste" class="tf-btn-outline px-3 py-1.5 text-xs" onclick="if(window.__openModal)window.__openModal('modalSmartPaste')"><i class="fas fa-paste mr-1"></i>智能粘贴</button>
+            <button type="button" id="btnSyncCorpActions" class="px-3 py-1.5 rounded-md text-xs font-semibold" style="background: var(--tf-subtle); color: var(--tf-text1); border: 1px solid var(--tf-border-strong);" title="从 Yahoo Finance 拉取分红与拆股并写入交易表"><i class="fas fa-rotate mr-1"></i>同步分红/拆股</button>
           </div>
         </div>
-        <div class="overflow-x-auto rounded-xl shadow-sm" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <table class="w-full text-sm">
-            <thead style="background: var(--light-purple-bg);">
-              <tr>
-                <th class="text-left p-3 cursor-pointer" data-sort="date">日期 <i class="fas fa-sort text-slate-400"></i></th>
-                <th class="text-left p-3">标的</th>
-                <th class="text-left p-3">操作</th>
-                <th class="text-right p-3">价格(USD)</th>
-                <th class="text-right p-3 cloud-hide-col">股数</th>
-                <th class="text-right p-3 col-commission cloud-hide-col">佣金(USD)</th>
-                <th class="text-right p-3 cloud-hide-col">总额(USD)</th>
-                <th class="text-left p-3 col-type">类型</th>
-                <th class="text-left p-3 w-28 cloud-hide-col">管理</th>
-              </tr>
-            </thead>
-            <tbody id="tradesTableBody"></tbody>
-          </table>
+
+        <!-- 交易明细面板 -->
+        <div id="panel-trades" class="history-panel">
+          <div id="toastCorpSync" class="hidden mb-2 px-3 py-2 rounded-lg text-xs" style="background: var(--tf-pos-bg); border: 1px solid rgba(13,122,95,0.28); color: var(--tf-pos);"></div>
+          <div class="flex flex-wrap items-center gap-2 mb-3 text-xs">
+            <select id="tradeFilterSymbol" class="tf-select" aria-label="筛选标的">
+              <option value="__all__">标的：全部</option>
+            </select>
+            <select id="tradeFilterSide" class="tf-select" aria-label="筛选买卖方向">
+              <option value="__all__">方向：全部</option>
+              <option value="买入">仅看买入</option>
+              <option value="卖出">仅看卖出</option>
+            </select>
+            <span class="font-semibold ml-1" style="color: var(--tf-text2);">交易类别(用途)：</span>
+            <div id="tradeFilterTypeGroup" class="flex gap-1.5 flex-wrap">
+              <button type="button" class="trade-type-filter-btn" data-type="__all__" aria-pressed="false">全部</button>
+              <button type="button" class="trade-type-filter-btn" data-type="再平衡" aria-pressed="false">再平衡</button>
+              <button type="button" class="trade-type-filter-btn" data-type="定投" aria-pressed="false">定投</button>
+              <button type="button" class="trade-type-filter-btn" data-type="现金管理" aria-pressed="false">现金管理</button>
+              <button type="button" class="trade-type-filter-btn" data-type="分红" aria-pressed="false">分红</button>
+              <button type="button" class="trade-type-filter-btn" data-type="合股拆股" aria-pressed="false">合股拆股</button>
+              <button type="button" class="trade-type-filter-btn" data-type="投弹" aria-pressed="false">历史投弹 (v1)</button>
+              <button type="button" class="trade-type-filter-btn" data-type="投机" aria-pressed="false">投机 (v1)</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto rounded-lg" style="border: 1px solid var(--tf-border);">
+            <table class="w-full text-xs tf-num">
+              <thead style="background: var(--tf-subtle);">
+                <tr>
+                  <th class="text-left p-3">日期</th>
+                  <th class="text-left p-3">标的</th>
+                  <th class="text-left p-3">操作</th>
+                  <th class="text-right p-3">价格(USD)</th>
+                  <th class="text-right p-3 cloud-hide-col">股数</th>
+                  <th class="text-right p-3 col-commission cloud-hide-col">佣金(USD)</th>
+                  <th class="text-right p-3 cloud-hide-col">总额(USD)</th>
+                  <th class="text-left p-3 col-type">交易类别 (用途)</th>
+                  <th class="text-left p-3 w-28 cloud-hide-col">管理</th>
+                </tr>
+              </thead>
+              <tbody id="tradesTableBody"></tbody>
+            </table>
+          </div>
+          <div id="tradesSubtotalBar" class="mt-2.5 p-2.5 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs tf-num" style="background: var(--tf-subtle); color: var(--tf-text2);">
+            <span id="tradesSubtotalText">当前筛选：-- 笔</span>
+            <span class="font-semibold" style="color: var(--tf-brand);" id="tradesSubtotalRight">按日期倒序</span>
+          </div>
+        </div>
+
+        <!-- 出入金记录面板 -->
+        <div id="panel-fund" class="history-panel hidden">
+          <div class="overflow-x-auto rounded-lg" style="border: 1px solid var(--tf-border);">
+            <table class="w-full text-xs tf-num">
+              <thead style="background: var(--tf-subtle);">
+                <tr>
+                  <th class="text-left p-3">日期</th>
+                  <th class="text-right p-3">金额(USD)</th>
+                  <th class="text-left p-3">备注</th>
+                  <th class="text-left p-3 w-28 cloud-hide-col">操作</th>
+                </tr>
+              </thead>
+              <tbody id="fundTableBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ========== 4. 天府 v1.3.1 决策中心 ========== -->
+    <!-- ========== 4. 模型信号 ========== -->
     <section id="section-signals" class="section-content hidden">
       <div class="gm" id="gm-signals" aria-live="polite">加载中…</div>
-      </section>
+    </section>
 
-    <!-- ========== 7. 策略复盘 ========== -->
+    <!-- ========== 5. 策略复盘（完整 4 子页）========== -->
     <section id="section-review" class="section-content hidden">
-      <h2 class="text-lg font-semibold mb-4 flex flex-wrap items-center gap-x-3 gap-y-1" style="color: var(--deep-purple);">
-        <span>策略复盘</span>
-        <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')"><i class="fas fa-circle-info"></i> 口径说明</button>
-      </h2>
-      <div class="flex flex-wrap gap-2 mb-4 border-b" style="border-color: rgba(74,61,124,0.12);">
-        <button type="button" class="review-main-tab tab-active px-4 py-2 text-sm font-medium" data-review-main="live" style="color: var(--deep-purple);">实盘复盘</button>
-        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="backtest">历史回测</button>
-        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="stress">前瞻压测</button>
-        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="archive">v1.3.1 归档</button>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--tf-text1);">策略复盘与风险压测</h2>
+          <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')"><i class="fas fa-circle-info"></i> 口径说明</button>
+        </div>
+      </div>
+      <div class="flex gap-5 overflow-x-auto whitespace-nowrap no-scrollbar border-b mb-4" style="border-color: var(--tf-border);">
+        <button type="button" class="review-main-tab tab-active pb-2.5 text-xs sm:text-sm font-semibold shrink-0 cursor-pointer" data-review-main="live" style="border-bottom: 2.5px solid transparent;">GMAS 实盘复盘</button>
+        <button type="button" class="review-main-tab pb-2.5 text-xs sm:text-sm font-semibold shrink-0 cursor-pointer" data-review-main="backtest" style="color: var(--tf-text3); border-bottom: 2.5px solid transparent;">GMAS 20年回测</button>
+        <button type="button" class="review-main-tab pb-2.5 text-xs sm:text-sm font-semibold shrink-0 cursor-pointer" data-review-main="stress" style="color: var(--tf-text3); border-bottom: 2.5px solid transparent;">极端情景与蒙特卡洛压测</button>
+        <button type="button" class="review-main-tab pb-2.5 text-xs sm:text-sm font-semibold shrink-0 cursor-pointer" data-review-main="archive" style="color: var(--tf-text3); border-bottom: 2.5px solid transparent;">v1.3.1 历史归档</button>
       </div>
 
       <div id="reviewLivePanel">
-        <div class="flex gap-2 mb-6">
-          <button type="button" class="review-period-btn px-3 py-1 rounded text-xs" data-rp="1m" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本月</button>
-          <button type="button" class="review-period-btn px-3 py-1 rounded text-xs" data-rp="3m" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本季度</button>
-          <button type="button" class="review-period-btn px-3 py-1 rounded text-xs" data-rp="1y" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本年</button>
-          <button type="button" class="review-period-btn px-3 py-1 rounded text-xs" data-rp="1y_roll" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">近一年</button>
-          <button type="button" class="review-period-btn review-period-active px-3 py-1 rounded text-xs" data-rp="all" style="background:var(--deep-purple);color:#fff;">全部</button>
+        <div id="reviewPeriodBar" class="tf-seg mb-4 flex-wrap">
+          <button type="button" class="review-period-btn tf-seg-btn" data-rp="1m">本月</button>
+          <button type="button" class="review-period-btn tf-seg-btn" data-rp="3m">本季度</button>
+          <button type="button" class="review-period-btn tf-seg-btn" data-rp="1y">本年</button>
+          <button type="button" class="review-period-btn tf-seg-btn" data-rp="1y_roll">近一年</button>
+          <button type="button" class="review-period-btn review-period-active tf-seg-btn is-active" data-rp="all">全部</button>
         </div>
-        <!-- 指标卡片（5 格：纪律分 + 合规分 + 超额收益 + 投弹效率 + 资金安全系数）-->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-6" id="reviewCards"></div>
-        <!-- AI 反思结论 -->
-        <div class="rounded-xl p-5 shadow-sm mb-6" id="reviewConclusionBlock" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <h3 class="text-md font-medium mb-2" style="color: var(--deep-purple);"><i class="fas fa-robot mr-1" style="color: var(--champagne-gold);"></i>AI 反思助手</h3>
-          <p id="reviewConclusion" class="text-sm" style="color: #2d2a3e;">加载中…</p>
-        </div>
-        <!-- 参数调整建议 -->
-        <div class="rounded-xl p-5 shadow-sm mb-6" id="settingsBlock" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-          <h3 class="text-md font-medium mb-3" style="color: var(--deep-purple);">参数调整建议</h3>
-          <div id="settingsWarning" class="hidden mb-3 p-3 rounded-xl text-sm" style="background:#fffbeb;border:1px solid #fbbf24;color:#92400e;"></div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4" id="settingsDisplay"></div>
-          <div class="flex gap-2" id="settingsActions"></div>
-        </div>
+        <div id="gmReview"></div>
       </div>
 
-      <div id="reviewBacktestPanel" class="hidden">
-        <div class="flex flex-wrap gap-2 mb-4">
-          <button type="button" class="backtest-period-btn px-3 py-1 rounded text-xs" data-bt-period="10y" style="background:var(--deep-purple);color:#fff;">10 年</button>
-          <button type="button" class="backtest-period-btn px-3 py-1 rounded text-xs" data-bt-period="20y" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">20 年</button>
-          <button type="button" class="backtest-period-btn px-3 py-1 rounded text-xs" data-bt-period="30y" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">30 年</button>
-        </div>
-        <div class="p-4 rounded-xl mb-4 priority-low" id="backtestMetaBanner" style="background: var(--light-purple-bg); border-left: 4px solid #2d8a5e;">
-          <div class="text-sm font-medium" style="color: var(--deep-purple);" id="backtestMetaTitle">天府计划 v1.3.1</div>
-          <div class="text-xs mt-1" style="color: var(--benchmark-gray);" id="backtestMetaSub"></div>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4" id="backtestCoreCards"></div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6" id="backtestSubCards"></div>
-        <div class="rounded-xl p-4 mb-4" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h3 id="backtestNavChartTitle" class="text-sm font-medium" style="color: var(--deep-purple);">净值曲线</h3>
-            <div class="flex flex-wrap gap-1 items-center">
-              <button type="button" class="backtest-nav-view-btn px-2 py-1 rounded text-xs" data-bt-view="nav" style="background:var(--deep-purple);color:#fff;">NAV</button>
-              <button type="button" class="backtest-nav-view-btn px-2 py-1 rounded text-xs" data-bt-view="return" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">收益率</button>
-              <span class="text-xs mx-1 backtest-nav-toolbar-sep" style="color:var(--benchmark-gray);">|</span>
-              <button type="button" class="backtest-nav-range-btn px-2 py-1 rounded text-xs" data-bt-range="all" style="background:var(--deep-purple);color:#fff;">全部</button>
-              <button type="button" class="backtest-nav-range-btn px-2 py-1 rounded text-xs" data-bt-range="5y" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">近 5 年</button>
-              <button type="button" class="backtest-nav-range-btn px-2 py-1 rounded text-xs" data-bt-range="1y" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">近 1 年</button>
-              <span id="backtestNavScaleSep" class="text-xs mx-1" style="color:var(--benchmark-gray);">|</span>
-              <span id="backtestNavScaleWrap" class="inline-flex flex-wrap gap-1">
-                <button type="button" class="backtest-nav-scale-btn px-2 py-1 rounded text-xs" data-bt-scale="linear" style="background:var(--deep-purple);color:#fff;">线性</button>
-                <button type="button" class="backtest-nav-scale-btn px-2 py-1 rounded text-xs" data-bt-scale="log" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">对数</button>
-              </span>
-            </div>
-          </div>
-          <div class="h-80 relative">
-            <canvas id="chartBacktestNav"></canvas>
-            <div id="chartBacktestNavPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color: var(--benchmark-gray);">加载中…</div>
-          </div>
-          <p id="backtestBenchmarkProxyNote" class="text-xs mt-2 hidden" style="color:var(--benchmark-gray);"></p>
-        </div>
-        <div class="rounded-xl p-4 mb-6" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">
-          <h3 class="text-sm font-medium mb-2" style="color: var(--deep-purple);">回撤走势</h3>
-          <div class="h-48 relative">
-            <canvas id="chartBacktestDrawdown"></canvas>
-            <div id="chartBacktestDrawdownPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color: var(--benchmark-gray);">加载中…</div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4" id="backtestTop3DrawdownList"></div>
-        </div>
-        <div class="rounded-xl p-4 mb-6" style="background:#fff;box-shadow:0 2px 12px rgba(74,61,124,0.06);">
+      <div id="gmFamily" class="hidden"></div>
+
+      <div id="reviewStressPanel" class="hidden"></div>
+
+      <div id="reviewBacktestPanel" class="hidden mt-4">
+        <div class="tf-card p-4 mb-4">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 class="text-sm font-medium" style="color: var(--deep-purple);">交易明细</h3>
-            <button type="button" id="btnBacktestCsv" class="px-3 py-1.5 rounded text-xs transition" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">下载 CSV</button>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead style="background: var(--light-purple-bg);">
-                <tr>
-                  <th class="text-left p-2" style="color:var(--deep-purple);">序号</th>
-                  <th class="text-left p-2" style="color:var(--deep-purple);">日期</th>
-                  <th class="text-left p-2" style="color:var(--deep-purple);">方向</th>
-                  <th class="text-left p-2" style="color:var(--deep-purple);">标的</th>
-                  <th class="text-right p-2" style="color:var(--deep-purple);">价格</th>
-                  <th class="text-right p-2" style="color:var(--deep-purple);">数量</th>
-                  <th class="text-right p-2 hidden sm:table-cell" style="color:var(--deep-purple);">手续费</th>
-                  <th class="text-right p-2 hidden sm:table-cell" style="color:var(--deep-purple);">滑点</th>
-                  <th class="text-right p-2" style="color:var(--deep-purple);">盈亏</th>
-                </tr>
-              </thead>
-              <tbody id="backtestTradesBody"></tbody>
-            </table>
-          </div>
-          <div class="flex items-center justify-between mt-3 text-xs" style="color:var(--benchmark-gray);">
-            <span id="backtestTradesPageInfo"></span>
-            <div class="flex gap-2">
-              <button type="button" id="backtestTradesPrev" class="px-2 py-1 rounded" style="border:1px solid var(--deep-purple);color:var(--deep-purple);">上一页</button>
-              <button type="button" id="backtestTradesNext" class="px-2 py-1 rounded" style="border:1px solid var(--deep-purple);color:var(--deep-purple);">下一页</button>
+            <h3 class="text-sm font-bold" style="color: var(--tf-text1);">v1.3.1 静态历史回测归档（旧版汇总缩放口径）</h3>
+            <div class="tf-seg tf-num">
+              <button type="button" class="backtest-period-btn tf-seg-btn is-active" data-bt-period="10y">10Y</button>
+              <button type="button" class="backtest-period-btn tf-seg-btn" data-bt-period="20y">20Y</button>
+              <button type="button" class="backtest-period-btn tf-seg-btn" data-bt-period="30y">30Y</button>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div id="reviewStressPanel" class="hidden">
-        <h3 class="text-md font-semibold mb-4" style="color: var(--deep-purple);">压力测试 & 收益预测</h3>
-        <div id="stressLoading" class="text-sm mb-4" style="color: var(--benchmark-gray);">点击加载压力测试…</div>
-        <button type="button" id="btnRunStress" class="px-4 py-2 rounded text-sm text-white mb-6 transition" style="background: var(--deep-purple);" onclick="if(window.__loadStressTest)window.__loadStressTest()">运行压力测试</button>
-        <!-- 压力测试结果 -->
-        <div id="stressResultBlock" class="hidden">
-          <div class="rounded-xl shadow-sm p-5 mb-6" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-            <h3 class="text-md font-medium mb-3" style="color: var(--down-red);">极端情景：<span id="stressScenario"></span></h3>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm mb-4">
-              <div><span style="color: var(--benchmark-gray);">压力前市值</span><div class="font-bold" id="stressBefore" style="color: #2d2a3e;">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">压力后市值</span><div class="font-bold" id="stressAfter" style="color: var(--down-red);">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">组合总回撤</span><div class="font-bold" id="stressDrawdown" style="color: var(--down-red);">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">投弹现金占用</span><div class="font-bold" id="stressCashDeploy" style="color: var(--champagne-gold);">--</div></div>
-            </div>
-            <h4 class="text-sm font-medium mb-2" style="color: var(--deep-purple);">各标的冲击明细</h4>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm"><thead style="background: var(--light-purple-bg);"><tr>
-                <th class="text-left p-2">标的</th><th class="text-right p-2">冲击幅度</th>
-                <th class="text-right p-2">压力前</th><th class="text-right p-2">压力后</th>
-              </tr></thead><tbody id="stressDetailBody"></tbody></table>
-            </div>
-            <h4 class="text-sm font-medium mt-4 mb-2" style="color: var(--deep-purple);">投弹触发模拟</h4>
-            <div id="stressToundanSim" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
-            <div id="stressSurvival" class="mt-4 p-4 rounded-xl text-sm font-medium"></div>
+          <div class="p-3 rounded-lg mb-4 priority-low text-xs" id="backtestMetaBanner" style="background: var(--tf-subtle);">
+            <div class="font-semibold" style="color: var(--tf-text1);" id="backtestMetaTitle">天府计划 v1.3.1</div>
+            <div class="mt-1 tf-num" style="color: var(--tf-text2);" id="backtestMetaSub"></div>
           </div>
-          <!-- 蒙特卡洛概率分布 -->
-          <div class="rounded-xl shadow-sm p-5 mb-6" style="background: #fff; box-shadow: 0 2px 16px rgba(74,61,124,0.06);">
-            <h3 class="text-md font-medium mb-3" style="color: var(--deep-purple);">未来 30 天收益概率分布（蒙特卡洛）</h3>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm mb-4">
-              <div><span style="color: var(--benchmark-gray);">模拟次数</span><div class="font-bold" id="mcNSims">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">历史样本天数</span><div class="font-bold" id="mcNHistory">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">95% CI 下限</span><div class="font-bold" id="mcCILow" style="color: var(--down-red);">--</div></div>
-              <div><span style="color: var(--benchmark-gray);">95% CI 上限</span><div class="font-bold" id="mcCIHigh" style="color: #0d9488;">--</div></div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3 tf-num" id="backtestCoreCards"></div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-4 tf-num" id="backtestSubCards"></div>
+          <div class="p-3.5 rounded-lg mb-4" style="border: 1px solid var(--tf-border);">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h4 id="backtestNavChartTitle" class="text-xs font-bold" style="color: var(--tf-text1);">净值曲线</h4>
+              <div class="flex flex-wrap gap-1 items-center tf-num">
+                <button type="button" class="backtest-nav-view-btn px-2 py-1 rounded text-xs font-semibold" data-bt-view="nav" style="background:var(--tf-brand);color:var(--tf-brand-fg);">NAV</button>
+                <button type="button" class="backtest-nav-view-btn px-2 py-1 rounded text-xs" data-bt-view="return" style="background:var(--tf-card);color:var(--tf-brand);border:1px solid var(--tf-border-strong);">收益率</button>
+                <span class="text-xs mx-1" style="color:var(--tf-text3);">|</span>
+                <button type="button" class="backtest-nav-range-btn px-2 py-1 rounded text-xs font-semibold" data-bt-range="all" style="background:var(--tf-brand);color:var(--tf-brand-fg);">全部</button>
+                <button type="button" class="backtest-nav-range-btn px-2 py-1 rounded text-xs" data-bt-range="5y" style="background:var(--tf-card);color:var(--tf-brand);border:1px solid var(--tf-border-strong);">近 5 年</button>
+                <button type="button" class="backtest-nav-range-btn px-2 py-1 rounded text-xs" data-bt-range="1y" style="background:var(--tf-card);color:var(--tf-brand);border:1px solid var(--tf-border-strong);">近 1 年</button>
+                <span id="backtestNavScaleSep" class="text-xs mx-1" style="color:var(--tf-text3);">|</span>
+                <span id="backtestNavScaleWrap" class="inline-flex flex-wrap gap-1">
+                  <button type="button" class="backtest-nav-scale-btn px-2 py-1 rounded text-xs font-semibold" data-bt-scale="linear" style="background:var(--tf-brand);color:var(--tf-brand-fg);">线性</button>
+                  <button type="button" class="backtest-nav-scale-btn px-2 py-1 rounded text-xs" data-bt-scale="log" style="background:var(--tf-card);color:var(--tf-brand);border:1px solid var(--tf-border-strong);">对数</button>
+                </span>
+              </div>
             </div>
-            <div class="h-64 relative">
-              <canvas id="chartMonteCarlo"></canvas>
-              <div id="chartMonteCarloPlaceholder" class="absolute inset-0 flex items-center justify-center text-sm" style="color: var(--benchmark-gray);">运行压力测试后展示</div>
+            <div class="h-80 relative">
+              <canvas id="chartBacktestNav"></canvas>
+              <div id="chartBacktestNavPlaceholder" class="absolute inset-0 flex items-center justify-center text-xs" style="color: var(--tf-text3);">加载中…</div>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm" id="mcPercentiles"></div>
+            <p id="backtestBenchmarkProxyNote" class="text-xs mt-2 hidden" style="color: var(--tf-text3);"></p>
+          </div>
+          <div class="p-3.5 rounded-lg mb-4" style="border: 1px solid var(--tf-border);">
+            <h4 class="text-xs font-bold mb-2" style="color: var(--tf-text1);">回撤走势</h4>
+            <div class="h-48 relative">
+              <canvas id="chartBacktestDrawdown"></canvas>
+              <div id="chartBacktestDrawdownPlaceholder" class="absolute inset-0 flex items-center justify-center text-xs" style="color: var(--tf-text3);">加载中…</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-3" id="backtestTop3DrawdownList"></div>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <h4 class="text-xs font-bold" style="color: var(--tf-text1);">交易明细</h4>
+              <button type="button" id="btnBacktestCsv" class="tf-btn-outline px-3 py-1 text-xs">下载 CSV</button>
+            </div>
+            <div class="overflow-x-auto rounded-lg" style="border: 1px solid var(--tf-border);">
+              <table class="w-full text-xs tf-num">
+                <thead style="background: var(--tf-subtle);">
+                  <tr>
+                    <th class="text-left p-2">序号</th>
+                    <th class="text-left p-2">日期</th>
+                    <th class="text-left p-2">方向</th>
+                    <th class="text-left p-2">标的</th>
+                    <th class="text-right p-2">价格</th>
+                    <th class="text-right p-2">数量</th>
+                    <th class="text-right p-2 hidden sm:table-cell">手续费</th>
+                    <th class="text-right p-2 hidden sm:table-cell">滑点</th>
+                    <th class="text-right p-2">盈亏</th>
+                  </tr>
+                </thead>
+                <tbody id="backtestTradesBody"></tbody>
+              </table>
+            </div>
+            <div class="flex items-center justify-between mt-2.5 text-xs tf-num" style="color: var(--tf-text3);">
+              <span id="backtestTradesPageInfo"></span>
+              <div class="flex gap-2">
+                <button type="button" id="backtestTradesPrev" class="tf-btn-outline px-2.5 py-1 text-xs">上一页</button>
+                <button type="button" id="backtestTradesNext" class="tf-btn-outline px-2.5 py-1 text-xs">下一页</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -727,152 +811,171 @@
   </main>
 
   <!-- 弹窗：指标口径说明 -->
-  <div id="modalMethodology" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" aria-hidden="true">
-    <div class="w-full max-w-lg mx-4 p-6 max-h-[90vh] overflow-y-auto rounded-xl shadow-xl" style="background: #fff;">
-      <div class="flex justify-between items-center mb-4">
-        <h3 class="text-lg font-semibold" style="color: var(--deep-purple);">指标口径说明</h3>
-        <button type="button" class="text-xl leading-none" style="color:var(--benchmark-gray);" onclick="if(window.__closeModal)window.__closeModal('modalMethodology')" aria-label="关闭">&times;</button>
+  <div id="modalMethodology" class="fixed inset-0 bg-slate-900/55 hidden items-center justify-center z-50 p-4" aria-hidden="true">
+    <div class="tf-modal-panel w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto relative">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="text-base font-bold" style="color: var(--tf-text1);">天府 v2.0 GMAS · 指标与核算口径说明</h3>
+        <button type="button" class="text-lg leading-none px-1" style="color: var(--tf-text3);" onclick="if(window.__closeModal)window.__closeModal('modalMethodology')" aria-label="关闭">&times;</button>
       </div>
-      <div class="text-sm space-y-3" style="line-height:1.7; color:#2d2a3e;">
-        <p><strong style="color:var(--deep-purple);">TWR（时间加权收益率）</strong>：排除出入金时机影响，反映纯策略表现，与收益走势图同口径。</p>
-        <p><strong style="color:var(--deep-purple);">MWRR（资金加权收益率）</strong>：考虑出入金时机，反映实际资金回报率。</p>
-        <p><strong style="color:var(--deep-purple);">Sharpe / Sortino</strong>：无风险利率取一年期美债 <code>DGS1</code>，按 252 交易日复利拆为日利率；Sortino 仅计下行偏差。</p>
-        <p><strong style="color:var(--deep-purple);">Alpha / Beta</strong>：相对 <code>60% QQQ + 25% BRK.B + 15% IAU</code>（每季度再平衡）；Alpha 为 Jensen Alpha（CAPM 含无风险）。</p>
-        <p><strong style="color:var(--deep-purple);">周期起点规则</strong>：各周期起点统一取 <code>max(时段起始日, 首次持仓日)</code>；1D 卡片保留日级涨跌语义。</p>
-        <p><strong style="color:var(--deep-purple);">分位数引擎</strong>：取值 0–1（如 VIX 3y 分位 = 当前值在近 3 年分布中的百分位）。</p>
-        <p><strong style="color:var(--deep-purple);">月度收益热力图</strong>：按自然月连乘日 TWR 收益，全年列为当年已实现月份的复利汇总。</p>
-        <p><strong style="color:var(--deep-purple);">交易日历</strong>：本地模式按交易金额着色；云端只读模式按交易笔数着色（股数已脱敏）。</p>
+      <div class="text-xs space-y-2.5 leading-relaxed" style="color: var(--tf-text2);">
+        <p><strong style="color: var(--tf-text1);">区间收益率 &amp; QQQ 基准</strong>：排除外部出入金脉冲干扰（逐日链乘 TWR），使个人账户表现可与同期 <code>QQQ</code> 基准直接同口径比较超额收益。</p>
+        <p><strong style="color: var(--tf-text1);">五资产总漂移 ΔW</strong>：<code>ΔW = Σ|目标权重ᵢ − 实际权重ᵢ|</code>（五只证券求和，不除以 2；美元纯现金仅在净值分母 V 中）。固定调仓死区 <code>8.0%</code>。</p>
+        <p><strong style="color: var(--tf-text1);">月末入金填坑 (cash_fill)</strong>：同档且低于 8% 死区时，若有已入账新增资金，仅按正缺口从大到小买入低配资产，不卖存量、不买零目标。</p>
+        <p><strong style="color: var(--tf-text1);">无风险利率口径</strong>：GMAS 时期风险比率采用 <code>IRX</code>（13 周美债），全账本及旧时期保留 <code>DGS1</code>（1 年期美债）。</p>
+        <p><strong style="color: var(--tf-text1);">周期起点规则</strong>：各周期起点统一取 <code>max(时段起始日, 时期起日, 首次持仓日)</code>；1D 卡片保留日级涨跌语义。</p>
+        <p><strong style="color: var(--tf-text1);">交易活跃度日历</strong>：本地非脱敏按交易金额着色；云端/脱敏模式按成交笔数着色。</p>
       </div>
       <div class="flex justify-end mt-4">
-        <button type="button" class="px-4 py-2 rounded text-white" style="background:var(--deep-purple);" onclick="if(window.__closeModal)window.__closeModal('modalMethodology')">知道了</button>
+        <button type="button" class="tf-btn-primary px-4 py-1.5 text-xs" onclick="if(window.__closeModal)window.__closeModal('modalMethodology')">知道了</button>
       </div>
     </div>
   </div>
 
   <!-- 弹窗：批量添加入出金 / 编辑出入金 -->
-  <div id="modalFund" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" aria-hidden="true">
-    <div class="w-full max-w-md mx-4 p-6 rounded-xl shadow-xl" style="background: #fff; box-shadow: 0 8px 32px rgba(74,61,124,0.15);">
-      <h3 class="text-lg font-semibold mb-4" id="modalFundTitle" style="color: var(--deep-purple);">批量添加入出金</h3>
-      <form id="formFund">
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">日期</label>
-          <input type="date" name="date" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" />
+  <div id="modalFund" class="fixed inset-0 bg-slate-900/55 hidden items-center justify-center z-50 p-4" aria-hidden="true">
+    <div class="tf-modal-panel w-full max-w-md p-5">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="text-base font-bold" id="modalFundTitle" style="color: var(--tf-text1);">批量添加入出金</h3>
+        <button type="button" class="text-lg leading-none px-1" style="color: var(--tf-text3);" onclick="if(window.__closeModal)window.__closeModal('modalFund')" aria-label="关闭">&times;</button>
+      </div>
+      <form id="formFund" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1" style="color: var(--tf-text2);">日期</label>
+          <input type="date" name="date" required class="tf-input tf-num w-full" />
         </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">金额 (USD)</label>
-          <input type="number" name="amount" step="0.01" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="正数为入金，负数为出金" />
+        <div>
+          <label class="block font-semibold mb-1" style="color: var(--tf-text2);">金额 (USD · 正数入金 / 负数出金)</label>
+          <input type="number" name="amount" step="0.01" required class="tf-input tf-num w-full" placeholder="正数为入金，负数为出金" />
         </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">备注</label>
-          <input type="text" name="note" class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="选填" />
+        <div>
+          <label class="block font-semibold mb-1" style="color: var(--tf-text2);">备注</label>
+          <input type="text" name="note" class="tf-input w-full" placeholder="选填，如：12月工资定投转入" />
         </div>
-        <div class="flex justify-end gap-2">
-          <button type="button" id="cancelFund" class="px-4 py-2 rounded transition" style="background: var(--light-purple-bg); color: var(--deep-purple);" onclick="if(window.__closeModal)window.__closeModal('modalFund')">取消</button>
-          <button type="submit" class="px-4 py-2 rounded text-white transition" style="background: var(--deep-purple);">提交</button>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancelFund" class="px-3.5 py-1.5 rounded-md font-medium" style="background: var(--tf-subtle); color: var(--tf-text2);" onclick="if(window.__closeModal)window.__closeModal('modalFund')">取消</button>
+          <button type="submit" class="tf-btn-primary px-4 py-1.5">提交</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 弹窗：添加交易 / 编辑交易 -->
-  <div id="modalTrade" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" aria-hidden="true">
-    <div class="w-full max-w-md mx-4 p-6 max-h-[90vh] overflow-y-auto rounded-xl shadow-xl" style="background: #fff; box-shadow: 0 8px 32px rgba(74,61,124,0.15);">
-      <h3 class="text-lg font-semibold mb-4" id="modalTradeTitle" style="color: var(--deep-purple);">添加交易</h3>
-      <form id="formTrade">
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">日期</label>
-          <input type="date" name="date" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" />
+  <!-- 弹窗：添加交易 / 编辑交易（对齐 GMAS v2.0 批次关联契约）-->
+  <div id="modalTrade" class="fixed inset-0 bg-slate-900/55 hidden items-center justify-center z-50 p-4" aria-hidden="true">
+    <div class="tf-modal-panel w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="text-base font-bold" id="modalTradeTitle" style="color: var(--tf-text1);">添加交易</h3>
+        <button type="button" class="text-lg leading-none px-1" style="color: var(--tf-text3);" onclick="if(window.__closeModal)window.__closeModal('modalTrade')" aria-label="关闭">&times;</button>
+      </div>
+      <form id="formTrade" class="text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+          <div>
+            <label class="block font-semibold mb-1" style="color: var(--tf-text2);">成交日期</label>
+            <input type="date" name="date" required class="tf-input tf-num w-full" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1" style="color: var(--tf-text2);">证券代码</label>
+            <input type="text" name="symbol" required class="tf-input tf-num w-full" placeholder="QLD / QQQM / BRK.B / IAU / BOXX" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1" style="color: var(--tf-text2);">买卖方向</label>
+            <select name="tradeAction" class="tf-select w-full">
+              <option value="买入">买入</option>
+              <option value="卖出">卖出</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1" style="color: var(--tf-text2);">交易类别 (用途)</label>
+            <select name="type" class="tf-select w-full">
+              <option value="再平衡">再平衡 (换挡/越界/首次)</option>
+              <option value="定投">定投 (月末入金填坑)</option>
+              <option value="现金管理">现金管理</option>
+              <option value="投弹">历史投弹 (v1)</option>
+              <option value="投机">投机 (历史兼容)</option>
+              <option value="合股拆股" disabled>合股拆股（仅「同步分红/拆股」生成）</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1" style="color: var(--tf-text2);">成交单价 (USD)</label>
+            <input type="number" name="price" step="0.01" required class="tf-input tf-num w-full" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1" style="color: var(--tf-text2);">成交股数</label>
+            <input type="number" name="shares" step="any" required class="tf-input tf-num w-full" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-semibold mb-1" style="color: var(--tf-text2);">佣金 (USD)</label>
+            <input type="number" name="commission" step="0.01" value="0" class="tf-input tf-num w-full" />
+          </div>
         </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">标的</label>
-          <input type="text" name="symbol" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="如 QLD, QQQM, BRK.B" />
+        <div class="p-3.5 rounded-lg mb-4" style="background: var(--tf-subtle); border: 1px solid var(--tf-border);">
+          <div class="text-xs font-bold mb-2" style="color: var(--tf-brand);">GMAS 调仓批次关联（选填）</div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <label class="block sm:col-span-5"><span class="text-[11px] block mb-0.5" style="color: var(--tf-text3);">信号月</span><input name="signal_month" type="month" class="tf-input tf-num w-full" /></label>
+            <label class="block sm:col-span-4"><span class="text-[11px] block mb-0.5" style="color: var(--tf-text3);">调仓原因</span>
+              <select name="rebalance_reason" aria-label="调仓原因" class="tf-select w-full">
+                <option value="">未指定原因</option>
+                <option value="initial_transition">首次切换</option>
+                <option value="gear_change">换挡</option>
+                <option value="drift">漂移越界</option>
+                <option value="cash_fill">入金填坑（定投买入）</option>
+              </select>
+            </label>
+            <label class="block sm:col-span-3"><span class="text-[11px] block mb-0.5" style="color: var(--tf-text3);">批次 ID</span><input name="batch_id" maxlength="128" placeholder="如 B202612A" aria-label="批次 ID" class="tf-input tf-num w-full" /></label>
+          </div>
         </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">操作</label>
-          <select name="tradeAction" class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);">
-            <option value="买入">买入</option>
-            <option value="卖出">卖出</option>
-          </select>
-        </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">价格 (USD)</label>
-          <input type="number" name="price" step="0.01" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" />
-        </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">股数</label>
-          <input type="number" name="shares" step="any" required class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" />
-        </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">佣金 (USD)</label>
-          <input type="number" name="commission" step="0.01" value="0" class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);" />
-        </div>
-        <div class="mb-4">
-          <label class="block text-sm font-medium mb-1" style="color: var(--deep-purple);">类型</label>
-          <select name="type" class="w-full rounded px-3 py-2" style="border: 1px solid rgba(74,61,124,0.25);">
-            <option value="定投">定投</option>
-            <option value="再平衡">再平衡</option>
-            <option value="投弹">投弹</option>
-            <option value="投机">投机</option>
-            <option value="现金管理">现金管理</option>
-            <option value="合股拆股" disabled class="text-slate-400">合股拆股（仅「同步分红/拆股」生成）</option>
-          </select>
-        </div>
-        <fieldset class="grid gap-2 mb-4 text-sm">
-          <legend class="mb-1">调仓关联（选填）</legend>
-          <label>信号月 <input name="signal_month" type="month" class="rounded p-1 border"></label>
-          <input name="batch_id" maxlength="128" placeholder="批次 ID" aria-label="批次 ID" class="rounded p-2 border">
-          <select name="rebalance_reason" aria-label="调仓原因" class="rounded p-2 border">
-            <option value="">未指定原因</option><option value="initial_transition">首次切换</option>
-            <option value="gear_change">换挡</option><option value="drift">漂移越界</option><option value="cash_fill">入金填坑（定投买入）</option>
-          </select>
-        </fieldset>
         <div class="flex justify-end gap-2">
-          <button type="button" id="cancelTrade" class="px-4 py-2 rounded transition" style="background: var(--light-purple-bg); color: var(--deep-purple);" onclick="if(window.__closeModal)window.__closeModal('modalTrade')">取消</button>
-          <button type="submit" class="px-4 py-2 rounded text-white transition" style="background: var(--deep-purple);">提交</button>
+          <button type="button" id="cancelTrade" class="px-3.5 py-1.5 rounded-md font-medium" style="background: var(--tf-subtle); color: var(--tf-text2);" onclick="if(window.__closeModal)window.__closeModal('modalTrade')">取消</button>
+          <button type="submit" class="tf-btn-primary px-4 py-1.5">提交</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- 弹窗：智能粘贴 -->
-  <div id="modalSmartPaste" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" aria-hidden="true">
-    <div class="w-full max-w-lg mx-4 p-6 rounded-xl shadow-xl max-h-[90vh] overflow-y-auto" style="background: #fff;">
-      <h3 class="text-lg font-semibold mb-4" style="color: var(--deep-purple);">智能粘贴交易</h3>
-      <p class="text-xs mb-2" style="color: var(--benchmark-gray);">粘贴券商确认邮件或交易记录文本，每行一笔。可追加「再平衡 佣金 0.35 批次 B01 信号月 2026-12 换挡」，请核对后提交。</p>
-      <textarea id="smartPasteText" rows="6" class="w-full rounded px-3 py-2 text-sm mb-3" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="示例：2026-03-09 买入 QQQM 241.78 24股&#10;2026-03-03 Buy IAU $95.35 12 shares"></textarea>
-      <div id="smartPasteResult" class="mb-3 text-sm"></div>
-      <div id="smartPasteCashWarn" class="hidden mb-3 p-2 rounded text-xs" style="background:#fffbeb;border:1px solid #fbbf24;color:#92400e;"></div>
-      <div class="flex justify-end gap-2">
-        <button type="button" class="px-4 py-2 rounded transition" style="background: var(--light-purple-bg); color: var(--deep-purple);" onclick="if(window.__closeModal)window.__closeModal('modalSmartPaste')">取消</button>
-        <button type="button" id="btnParseSmartPaste" class="px-4 py-2 rounded transition" style="background: var(--champagne-gold); color: #2d2a3e;">解析</button>
-        <button type="button" id="btnSubmitSmartPaste" class="hidden px-4 py-2 rounded text-white transition" style="background: var(--deep-purple);">确认提交</button>
+  <div id="modalSmartPaste" class="fixed inset-0 bg-slate-900/55 hidden items-center justify-center z-50 p-4" aria-hidden="true">
+    <div class="tf-modal-panel w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-base font-bold" style="color: var(--tf-text1);">智能粘贴交易</h3>
+        <button type="button" class="text-lg leading-none px-1" style="color: var(--tf-text3);" onclick="if(window.__closeModal)window.__closeModal('modalSmartPaste')" aria-label="关闭">&times;</button>
+      </div>
+      <p class="text-xs mb-2.5" style="color: var(--tf-text2);">粘贴券商确认邮件或交易记录文本，每行一笔。可追加「再平衡 佣金 0.35 批次 B01 信号月 2026-12 换挡」，核对无误后提交。</p>
+      <textarea id="smartPasteText" rows="5" class="tf-input tf-num w-full mb-3" placeholder="示例：2027-01-04 Buy BRK.B $588.10 25 再平衡 佣金 0.99 信号月 2026-12 首次切换&#10;2027-01-04 Sell QQQM $280.50 118 再平衡 佣金 0.99 批次 B202612A"></textarea>
+      <div id="smartPasteResult" class="mb-3 text-xs"></div>
+      <div id="smartPasteCashWarn" class="hidden mb-3 p-2 rounded-lg text-xs" style="background: var(--tf-warn-bg); border: 1px solid rgba(180,83,9,0.25); color: var(--tf-warn);"></div>
+      <div class="flex justify-end gap-2 text-xs">
+        <button type="button" class="px-3.5 py-1.5 rounded-md font-medium" style="background: var(--tf-subtle); color: var(--tf-text2);" onclick="if(window.__closeModal)window.__closeModal('modalSmartPaste')">取消</button>
+        <button type="button" id="btnParseSmartPaste" class="tf-btn-outline px-3.5 py-1.5">解析</button>
+        <button type="button" id="btnSubmitSmartPaste" class="hidden tf-btn-primary px-4 py-1.5">确认提交</button>
       </div>
     </div>
   </div>
 
   <!-- GitHub PAT 触发 workflow 弹窗（云端模式"刷新数据"专用） -->
-  <div id="modalGhPat" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" aria-hidden="true">
-    <div class="w-full max-w-md mx-4 p-6 rounded-xl shadow-xl" style="background: #fff;">
-      <h3 class="text-lg font-semibold mb-2" style="color: var(--deep-purple);">设置 GitHub Token</h3>
-      <p class="text-xs mb-4" style="color: var(--benchmark-gray);">用于从浏览器直接触发数据更新。请在 GitHub 创建一个 <strong>Fine-grained PAT</strong>，仅开启 <strong>Actions: Read and write</strong> 权限（仅限本仓库）。Token 仅保存在本浏览器 localStorage，不会上传至任何服务器。</p>
-      <div class="mb-1">
-        <label class="block text-xs mb-1" style="color: var(--benchmark-gray);">Personal Access Token</label>
-        <input type="password" id="inputGhPat" class="w-full rounded px-3 py-2 text-sm font-mono" style="border: 1px solid rgba(74,61,124,0.25);" placeholder="github_pat_…" autocomplete="off" />
+  <div id="modalGhPat" class="fixed inset-0 bg-slate-900/55 hidden items-center justify-center z-50 p-4" aria-hidden="true">
+    <div class="tf-modal-panel w-full max-w-md p-5">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-base font-bold" style="color: var(--tf-text1);">设置 GitHub Token</h3>
+        <button type="button" class="text-lg leading-none px-1" style="color: var(--tf-text3);" onclick="if(window.__closeModal)window.__closeModal('modalGhPat')" aria-label="关闭">&times;</button>
       </div>
-      <div class="flex items-center gap-1 mb-4">
+      <p class="text-xs mb-3" style="color: var(--tf-text2);">用于从浏览器直接触发数据更新。请在 GitHub 创建一个 <strong>Fine-grained PAT</strong>，仅开启 <strong>Actions: Read and write</strong> 权限（仅限本仓库）。Token 仅保存在本浏览器 localStorage。</p>
+      <div class="mb-2">
+        <label class="block text-xs font-semibold mb-1" style="color: var(--tf-text2);">Personal Access Token</label>
+        <input type="password" id="inputGhPat" class="tf-input w-full font-mono" placeholder="github_pat_…" autocomplete="off" />
+      </div>
+      <div class="flex items-center gap-1.5 mb-3">
         <input type="checkbox" id="chkShowPat" style="cursor:pointer;">
-        <label for="chkShowPat" class="text-xs cursor-pointer select-none" style="color: var(--benchmark-gray);">显示 Token</label>
+        <label for="chkShowPat" class="text-xs cursor-pointer select-none" style="color: var(--tf-text3);">显示 Token</label>
       </div>
-      <div id="ghPatError" class="hidden mb-3 px-2 py-1.5 rounded text-xs" style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;"></div>
-      <div class="flex justify-end gap-2">
-        <button type="button" class="px-4 py-2 rounded transition" style="background: var(--light-purple-bg); color: var(--deep-purple);" onclick="if(window.__closeModal)window.__closeModal('modalGhPat')">取消</button>
-        <button type="button" id="btnSaveGhPat" class="px-4 py-2 rounded text-white transition" style="background: var(--deep-purple);">保存并触发</button>
+      <div id="ghPatError" class="hidden mb-3 px-2.5 py-1.5 rounded text-xs" style="background: var(--tf-neg-bg); border: 1px solid rgba(200,51,51,0.28); color: var(--tf-neg);"></div>
+      <div class="flex justify-end gap-2 text-xs">
+        <button type="button" class="px-3.5 py-1.5 rounded-md font-medium" style="background: var(--tf-subtle); color: var(--tf-text2);" onclick="if(window.__closeModal)window.__closeModal('modalGhPat')">取消</button>
+        <button type="button" id="btnSaveGhPat" class="tf-btn-primary px-4 py-1.5">保存并触发</button>
       </div>
     </div>
   </div>
 
   <!-- Mobile Bottom Tab Bar -->
-  <nav id="mobileTabBar" aria-label="移动端导航" style="position:fixed;bottom:0;left:0;width:100vw;z-index:9999;">
+  <nav id="mobileTabBar" aria-label="移动端导航">
     <button type="button" class="mob-tab mob-active" data-section="returns" onclick="if(window.__navClick)window.__navClick('returns')"><i class="fas fa-chart-line"></i><span>收益</span></button>
     <button type="button" class="mob-tab" data-section="allocation" onclick="if(window.__navClick)window.__navClick('allocation')"><i class="fas fa-chart-pie"></i><span>配置</span></button>
     <button type="button" class="mob-tab" data-section="history" onclick="if(window.__navClick)window.__navClick('history')"><i class="fas fa-clock-rotate-left"></i><span>交易</span></button>
@@ -880,23 +983,46 @@
     <button type="button" class="mob-tab" data-section="review" onclick="if(window.__navClick)window.__navClick('review')"><i class="fas fa-rotate"></i><span>复盘</span></button>
   </nav>
 
-  <footer class="container-main px-4 py-6 text-center text-sm mt-10 border-t" style="color: var(--benchmark-gray); border-color: rgba(74,61,124,0.12);">
-    天府 v2.0 GMAS · 数据来自交易历史与 Yahoo Finance · 仅供参考
+  <footer class="container-main px-4 py-5 text-center text-xs mt-8 border-t" style="color: var(--tf-text3); border-color: var(--tf-border);">
+    天府 v2.0 GMAS（家庭稳健版）· 数据来自交易历史与 Yahoo Finance · 月中不交易，仅月末收盘定档 · 仅供参考
   </footer>
 
   <script>
     (function(){
+      // Apply saved theme immediately to avoid flash
+      try {
+        var savedTheme = localStorage.getItem('__TF_theme');
+        if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+      } catch (e) {}
+      window.__toggleTheme = function() {
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        if (isDark) {
+          document.documentElement.removeAttribute('data-theme');
+          try { localStorage.setItem('__TF_theme', 'light'); } catch (e) {}
+        } else {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          try { localStorage.setItem('__TF_theme', 'dark'); } catch (e) {}
+        }
+        var btn = document.getElementById('btnThemeToggle');
+        if (btn) btn.innerHTML = isDark ? '<i class="fas fa-moon"></i>' : '<i class="fas fa-sun"></i>';
+        if (window.__onThemeChanged) window.__onThemeChanged();
+      };
+      (function syncThemeIcon(){
+        var btn = document.getElementById('btnThemeToggle');
+        if (btn && document.documentElement.getAttribute('data-theme') === 'dark') btn.innerHTML = '<i class="fas fa-sun"></i>';
+      })();
+
       function addClass(el, c) { if (el && el.classList) el.classList.add(c); }
       function removeClass(el, c) { if (el && el.classList) el.classList.remove(c); }
       window.__navClick = function(id, _skipHash) {
         var all = document.querySelectorAll('.section-content');
         for (var i = 0; i < (all && all.length); i++) addClass(all[i], 'hidden');
         var btnAll = document.querySelectorAll('.nav-btn');
-        for (var j = 0; j < (btnAll && btnAll.length); j++) { removeClass(btnAll[j], 'bg-white/20'); btnAll[j].style.background = ''; }
+        for (var j = 0; j < (btnAll && btnAll.length); j++) removeClass(btnAll[j], 'is-active');
         var s = document.getElementById('section-' + id);
         var btn = document.querySelector('.nav-btn[data-section="' + id + '"]');
         if (s) removeClass(s, 'hidden');
-        if (btn) { addClass(btn, 'bg-white/20'); btn.style.background = 'rgba(255,255,255,0.2)'; }
+        if (btn) addClass(btn, 'is-active');
         var mobAll = document.querySelectorAll('.mob-tab');
         for (var k = 0; k < (mobAll && mobAll.length); k++) removeClass(mobAll[k], 'mob-active');
         var mobBtn = document.querySelector('.mob-tab[data-section="' + id + '"]');
@@ -908,21 +1034,17 @@
         }
         if (id === 'history' && window.__historyTab) {
           var hr = window.__parseHash ? window.__parseHash(window.location.hash) : null;
-          var hsub = (hr && hr.sub) || (window.__isCloudMode ? 'trades' : 'fund');
+          var hsub = (hr && hr.sub) || 'trades';
           if (window.__isCloudMode && hsub === 'fund') hsub = 'trades';
           window.__historyTab(hsub, true);
         }
       };
       window.__setPeriod = function(p) {
-        var cards = document.querySelectorAll('.returns-card');
-        for (var i = 0; i < (cards && cards.length); i++) {
-          removeClass(cards[i], 'card-highlight');
-          if (cards[i].getAttribute('data-period') === p) addClass(cards[i], 'card-highlight');
-        }
         var btns = document.querySelectorAll('.period-btn');
         for (var j = 0; j < (btns && btns.length); j++) {
           removeClass(btns[j], 'active');
-          if (btns[j].getAttribute('data-period') === p) addClass(btns[j], 'active');
+          removeClass(btns[j], 'is-active');
+          if (btns[j].getAttribute('data-period') === p) { addClass(btns[j], 'active'); addClass(btns[j], 'is-active'); }
         }
         if (window.__setPeriodChart) window.__setPeriodChart(p);
       };
@@ -932,7 +1054,12 @@
         if (window.__isCloudMode) return;
         window.__sensitiveHidden = !window.__sensitiveHidden;
         var label = window.__sensitiveHidden ? '显示敏感信息' : '一键隐藏';
-        document.querySelectorAll('.btn-toggle-sensitive').forEach(function(b) { b.textContent = label; });
+        document.querySelectorAll('.btn-toggle-sensitive').forEach(function(b) {
+          var sp = b.querySelector('span');
+          if (sp) sp.textContent = label; else b.textContent = label;
+          var ic = b.querySelector('i');
+          if (ic) ic.className = window.__sensitiveHidden ? 'fas fa-eye' : 'fas fa-eye-slash';
+        });
         if (window.__refreshAllViews) window.__refreshAllViews();
       };
       if (window.__isCloudMode) {
@@ -942,8 +1069,6 @@
         if (_btnRD) _btnRD.classList.remove('hidden');
       }
 
-      // ========== 云端"刷新数据"：localStorage PAT → GitHub workflow_dispatch ==========
-      /** 将 UTC ISO 字符串格式化为用户本机时区的日期时间（含秒与时区缩写）。须挂 window：第二段 script 内 loadReturnsOverview 需调用。 */
       window.__formatAsLocal = function(isoUtc) {
         if (!isoUtc) return '';
         try {
@@ -961,8 +1086,7 @@
           var core = parts.year + '-' + parts.month + '-' + parts.day + ' ' + parts.hour + ':' + parts.minute + ':' + parts.second;
           return tzAbbr ? core + ' ' + tzAbbr : core;
         } catch(e) { return isoUtc; }
-      }
-      /** 缓存拉取时间：固定按 Asia/Shanghai 展示，后缀 GMT+8（与 price_cache.fetched_at UTC 对应）。 */
+      };
       window.__formatAsShanghaiGMT8 = function(isoUtc) {
         if (!isoUtc) return '';
         try {
@@ -975,14 +1099,14 @@
           }).formatToParts(d).forEach(function(p) { parts[p.type] = p.value; });
           return parts.year + '-' + parts.month + '-' + parts.day + ' ' + parts.hour + ':' + parts.minute + ':' + parts.second + ' GMT+8';
         } catch (e) { return isoUtc; }
-      }
+      };
       function __showRefreshToast(msg, ok) {
         var t = document.getElementById('toastRefresh');
         if (!t) return;
         t.textContent = msg;
-        t.style.background  = ok ? '#ecfdf5' : '#fef2f2';
-        t.style.border      = '1px solid ' + (ok ? '#0d9488' : '#fca5a5');
-        t.style.color       = ok ? '#0f766e' : '#991b1b';
+        t.style.background = ok ? 'var(--tf-pos-bg)' : 'var(--tf-neg-bg)';
+        t.style.border = '1px solid ' + (ok ? 'rgba(13,122,95,0.35)' : 'rgba(200,51,51,0.35)');
+        t.style.color = ok ? 'var(--tf-pos)' : 'var(--tf-neg)';
         t.classList.remove('hidden');
         setTimeout(function() { t.classList.add('hidden'); }, ok ? 8000 : 6000);
       }
@@ -1009,7 +1133,7 @@
           if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-rotate mr-1"></i>刷新数据'; }
           __showRefreshToast('❌ 网络错误：' + e.message, false);
         });
-      }
+      };
       window.__triggerRefresh = function() {
         var pat = localStorage.getItem('__ghPatTianfu') || '';
         if (!pat) {
@@ -1026,17 +1150,26 @@
       window.__historyTab = function(tab, _skipHash) {
         if (window.__isCloudMode && tab === 'fund') tab = 'trades';
         var tabs = document.querySelectorAll('.history-tab');
-        for (var i = 0; i < (tabs && tabs.length); i++) { removeClass(tabs[i], 'tab-active'); addClass(tabs[i], 'text-slate-600'); }
+        for (var i = 0; i < (tabs && tabs.length); i++) {
+          removeClass(tabs[i], 'tab-active');
+          tabs[i].style.color = 'var(--tf-text3)';
+        }
         var active = document.querySelector('.history-tab[data-tab="' + tab + '"]');
-        if (active) { addClass(active, 'tab-active'); removeClass(active, 'text-slate-600'); }
+        if (active) { addClass(active, 'tab-active'); active.style.color = 'var(--tf-brand)'; }
         var pf = document.getElementById('panel-fund');
         var pt = document.getElementById('panel-trades');
         if (pf) pf.classList.toggle('hidden', tab !== 'fund');
         if (pt) pt.classList.toggle('hidden', tab !== 'trades');
+        var readOnly = window.__isCloudMode || window.__acceptanceReadOnly;
+        var bAddF = document.getElementById('btnAddFund');
+        if (bAddF && !readOnly) bAddF.classList.toggle('hidden', tab !== 'fund');
+        ['btnAddTrade', 'btnSmartPaste', 'btnSyncCorpActions'].forEach(function(id) {
+          var el = document.getElementById(id);
+          if (el && !readOnly) el.classList.toggle('hidden', tab !== 'trades');
+        });
         if (!_skipHash && window.__updateRouteHash) window.__updateRouteHash('history', tab);
       };
 
-      // ========== URL Hash 路由：每 tab 对应 #xxx，刷新/分享/前进后退均可保持在原 tab ==========
       window.__routeSections = ['returns', 'allocation', 'history', 'signals', 'review'];
       window.__routeHistorySubs = ['fund', 'trades'];
       window.__routeReviewSubs = ['live', 'backtest', 'stress', 'archive'];
@@ -1045,7 +1178,6 @@
         if (!h) return { section: 'returns' };
         var parts = h.split('/');
         var section = parts[0];
-        // 旧书签 #stress → 策略复盘 > 前瞻压测
         if (section === 'stress') return { section: 'review', sub: 'stress' };
         if (window.__routeSections.indexOf(section) === -1) return { section: 'returns' };
         var res = { section: section };
@@ -1068,7 +1200,7 @@
         var r = window.__parseHash(window.location.hash);
         window.__navClick(r.section, true);
         if (r.section === 'history') {
-          var histSub = r.sub || (window.__isCloudMode ? 'trades' : 'fund');
+          var histSub = r.sub || 'trades';
           if (window.__isCloudMode && histSub === 'fund') histSub = 'trades';
           window.__historyTab(histSub, true);
         }
@@ -1090,22 +1222,10 @@
       };
       var tbFund = document.getElementById('fundTableBody');
       var tbTrades = document.getElementById('tradesTableBody');
-      if (tbFund) tbFund.innerHTML = '<tr><td colspan="4" class="p-3 text-center text-slate-500">加载中…</td></tr>';
-      if (tbTrades) tbTrades.innerHTML = '<tr><td colspan="8" class="p-3 text-center text-slate-500">加载中…</td></tr>';
+      if (tbFund) tbFund.innerHTML = '<tr><td colspan="4" class="p-4 text-center" style="color:var(--tf-text3);">加载中…</td></tr>';
+      if (tbTrades) tbTrades.innerHTML = '<tr><td colspan="9" class="p-4 text-center" style="color:var(--tf-text3);">加载中…</td></tr>';
     })();
   </script>
   <script type="module" src="js/main.js"></script>
-
-  <!-- ========== 运行说明 ========== -->
-  <!--
-  运行方式（需先启动后端）：
-  1. 安装依赖：pip install -r requirements.txt
-  2. 启动后端：python server.py（默认 http://localhost:1001）
-  3. 浏览器访问：http://localhost:1001 或 直接打开本 HTML 文件（会自动请求 localhost:1001 接口）
-
-  数据说明：收益概览采用资金加权收益率（MWRR），反映实际出入金择时影响；资产配置同上；模型信号以 GMAS 正式月末定档为准。
-
-  核心交互：切换收益时间维度、隐藏/显示资产列、添加入出金与交易后会自动刷新收益与配置。
-  -->
 </body>
 </html>
