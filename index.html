@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234a3d7c'/%3E%3Cpath d='M5 22L13 14L18 18L27 8' fill='none' stroke='%23ffe298' stroke-width='3'/%3E%3C/svg%3E">
   <title>天府计划助手</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -241,6 +242,30 @@
       /* --- Footer above tab bar --- */
       footer { margin-bottom: 0; padding-bottom: 0.5rem; }
     }
+    .gm{color:#30294c;font-size:14px;line-height:1.8;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .gm article,.gm details{background:white;border:1px solid #e4e0ee;border-radius:15px;padding:16px;margin:12px 0}
+    .gm .hero{background:linear-gradient(115deg,#36295e,#584889);color:white;border:0;padding:22px}
+    .gm h2{font-size:22px;font-weight:700}
+    .gm h3,.gm summary{font-weight:650;font-size:16px}
+    .gm summary,.gm button{cursor:pointer;color:#513f86}
+    .gm button,.gm input,.gm select{background:#f5f3fb;border-radius:7px;padding:7px 10px;margin:4px 2px;max-width:100%}
+    .gm button:hover{background:#e8e3f7}
+    .gm .pair,.gm .dims{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .gm .dims{grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr))}
+    .gm .dims details{margin:0}
+    .gm table{width:100%;text-align:right;font-size:clamp(12px,3vw,14px)}
+    .gm td,.gm th{border-bottom:1px solid #eeeaf4;padding:9px 0}
+    .gm td:first-child,.gm th:first-child{text-align:left}
+    .gm .ring{width:min(90%,174px);aspect-ratio:1;border-radius:50%;margin:14px auto;mask:radial-gradient(transparent 48%,black 49%)}
+    .gm .gold{color:#ffe298}
+    .gm .note{color:#735419;background:#fff7df;border-radius:8px;padding:9px;margin:8px 0}
+    .gm label{display:block;margin:6px 0}
+
+    .model-status {background:linear-gradient(115deg,#36295e,#584889);color:white;border-radius:16px;padding:20px;margin-bottom:20px}
+    .model-status a {color:#ffe298;text-decoration:underline}
+    .model-status p {font-size:14px;line-height:1.7;margin-top:6px}
+    .section-content .grid > * { min-width:0 }
+    #reviewLivePanel > .flex { flex-wrap:wrap }
   </style>
 </head>
 <body class="min-h-screen">
@@ -271,16 +296,16 @@
       <h2 class="text-lg font-semibold mb-4 flex flex-wrap items-center gap-x-3 gap-y-1" style="color: var(--deep-purple);">
         <span>收益概览</span>
         <span class="inline-flex flex-wrap gap-1" id="chartCompareToggles">
-          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="bench" style="background:var(--deep-purple);color:#fff;">60/25/15 基准</button>
-          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="qqq" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">QQQ 基准</button>
+          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="bench" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">60/25/15 基准</button>
+          <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="qqq" style="background:var(--deep-purple);color:#fff;">QQQ 基准</button>
           <button type="button" class="chart-cmp-btn px-2 py-1 rounded text-xs transition" data-mode="dca" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">等额定投</button>
         </span>
         <button type="button" class="btn-methodology" onclick="if(window.__openModal)window.__openModal('modalMethodology')" title="指标口径说明"><i class="fas fa-circle-info"></i> 口径说明</button>
         <span id="returnsAthBadge" class="ath-badge" style="display:none;"></span>
       </h2>
       <div class="rounded-xl p-4 mb-6" style="background: rgba(74,61,124,0.04); border-left: 3px solid var(--deep-purple);">
-        <p class="text-sm" style="color: #2d2a3e;">天府计划基于<strong>「现金流折算」与「波动率套利」</strong>。通过月度现金流（M）建立基础敞口，并利用风险事件（M1-M3）在市场定价失灵时捕捉非对称获利机会。</p>
-        <p class="text-xs mt-1" style="color: var(--benchmark-gray);">核心优势：极端回撤下的成本修复能力 · 备弹池的防御边界 · 系统化消除情绪干扰</p>
+        <p class="text-sm font-medium">实盘收益 · 天府 v1.3.1</p>
+        <p class="text-xs mt-1 text-slate-600">时间加权收益率（TWR）排除出入金影响。切换周期和基准可对比收益与回撤。GMAS 模拟结果单独展示。</p>
       </div>
       <!-- 5 张收益卡片 -->
       <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8" id="returnsCards" title="时间加权收益率（TWR），排除出入金影响，与走势图口径一致">
@@ -568,6 +593,11 @@
 
     <!-- ========== 4. 天府 v1.3.1 决策中心 ========== -->
     <section id="section-signals" class="section-content hidden">
+      <aside class="model-status">
+        <strong>GMAS 未启用</strong>
+        <p>当前信号来自天府 v1.3.1。GMAS 仅提供历史模拟，尚无正式档位或调仓指令。</p>
+        <p><a href="#review/family">查看 GMAS 家庭稳健版回测 →</a></p>
+      </aside>
       <!-- 顶部预警 banner（下行强补）-->
       <div id="alertBanner" class="hidden mb-4 p-3 rounded-xl text-sm font-medium" style="background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;"></div>
 
@@ -667,10 +697,15 @@
       </h2>
       <div class="flex flex-wrap gap-2 mb-4 border-b" style="border-color: rgba(74,61,124,0.12);">
         <button type="button" class="review-main-tab tab-active px-4 py-2 text-sm font-medium" data-review-main="live" style="color: var(--deep-purple);">实盘复盘</button>
-        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="backtest">历史回测</button>
+        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="backtest">v1.3.1 历史回测</button>
+        <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="family">GMAS 模拟回测</button>
         <button type="button" class="review-main-tab px-4 py-2 text-sm font-medium text-slate-600" data-review-main="stress">前瞻压测</button>
       </div>
 
+      <div id="reviewFamilyPanel" class="hidden">
+        <div class="model-status"><strong>GMAS · 历史模拟</strong><p>GMAS 未启用。以下资金、权重与交易均为模拟结果，与实盘账户无关。</p></div>
+        <div id="gmFamily"></div>
+      </div>
       <div id="reviewLivePanel">
         <div class="flex gap-2 mb-6">
           <button type="button" class="review-period-btn px-3 py-1 rounded text-xs" data-rp="1m" style="background:#fff;color:var(--deep-purple);border:1px solid var(--deep-purple);">本月</button>
@@ -1119,7 +1154,7 @@
       // ========== URL Hash 路由：每 tab 对应 #xxx，刷新/分享/前进后退均可保持在原 tab ==========
       window.__routeSections = ['returns', 'allocation', 'history', 'signals', 'review'];
       window.__routeHistorySubs = ['fund', 'trades'];
-      window.__routeReviewSubs = ['live', 'backtest', 'stress'];
+      window.__routeReviewSubs = ['live', 'backtest', 'stress', 'family'];
       window.__parseHash = function(hash) {
         var h = (hash || '').replace(/^#\/?/, '');
         if (!h) return { section: 'returns' };
@@ -1174,7 +1209,7 @@
       if (tbTrades) tbTrades.innerHTML = '<tr><td colspan="8" class="p-3 text-center text-slate-500">加载中…</td></tr>';
     })();
   </script>
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=site-a1"></script>
 
   <!-- ========== 运行说明 ========== -->
   <!--

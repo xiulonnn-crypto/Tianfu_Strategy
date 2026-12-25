@@ -74,9 +74,10 @@ def test_index_html_trade_table_cloud_hides_shares_commission():
 
 
 def test_cloud_allocation_chart_uses_public_pct_when_amounts_are_sanitized():
-    """allocation.json 在云端移除金额后，环图仍须使用公开占比绘制。"""
+    """allocation.json 在云端移除金额后，图表始终使用公开占比绘制。"""
     bundle = MAIN_JS.read_text(encoding="utf-8")
-    assert "var hasAmounts = total > 0;" in bundle
+    assert "var hasAmounts = !window.__isCloudMode && total > 0;" in bundle
+    assert "type: signed ? 'bar' : 'doughnut'" in bundle
     assert "return hasAmounts ? (r.amount / total * 100) : Number(r.pct || 0);" in bundle
 
 
