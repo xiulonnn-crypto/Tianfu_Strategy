@@ -80,6 +80,9 @@ esac
         path=tmp_path/name
         path.write_text('#!/bin/sh\n'+body)
         path.chmod(0o700)
+    assert 'actions/checkout@v7' in str(job['steps'])
+    assert 'actions/setup-python@v7' in str(job['steps'])
+    assert job.get('timeout-minutes') == 10
     result=subprocess.run(['/bin/bash','-e','-c',step['run']],cwd=tmp_path,
                           env={'PATH':str(tmp_path),'GITHUB_EVENT_NAME':event},
                           capture_output=True,check=True)
@@ -89,6 +92,92 @@ esac
     assert trace.index('add -A -- data/computed/') < trace.index('-m engines.public_gate --index') < trace.index('commit -qm chore: update computed data [skip ci]')
     assert trace.index('switch --detach FETCH_HEAD')<len(trace)-1-trace[::-1].index('compute')
     assert not result.stdout and not result.stderr
+    # Verify sanitized rejection line passes through while arbitrary stderr text is blocked.
+    bad_py = tmp_path / 'python3'
+    bad_py.write_text('#!/bin/sh\necho "SECRET_LEAK_99999" >&2\necho "BATCH_REJECTED:market_incomplete:partial:QQQ,^MOVE" >&2\nexit 1\n')
+    bad_py.chmod(0o700)
+    fail = subprocess.run(['/bin/bash','-e','-c',step['run']],cwd=tmp_path,
+                          env={'PATH':str(tmp_path),'GITHUB_EVENT_NAME':event},
+                          capture_output=True,text=True)
+    assert fail.returncode == 1
+    assert 'BATCH_REJECTED:market_incomplete:partial:QQQ,^MOVE' in fail.stdout
+    assert 'SECRET_LEAK' not in fail.stdout + fail.stderr
+    bad_py.write_text('#!/bin/sh\necho "BATCH_REJECTED:PRIVATE_VALUE_12345" >&2\nexit 1\n')
+    fail2 = subprocess.run(['/bin/bash','-e','-c',step['run']],cwd=tmp_path,
+                           env={'PATH':str(tmp_path),'GITHUB_EVENT_NAME':event},
+                           capture_output=True,text=True)
+    assert fail2.returncode == 1
+    assert 'PRIVATE_VALUE' not in fail2.stdout + fail2.stderr
+    assert 'Batch rejected.' in fail2.stdout
+    for allowed_code in (
+        'BATCH_REJECTED:endpoint_failed:asset-analysis-BRK.B.json',
+        'BATCH_REJECTED:missing_secret:unknown',
+    ):
+        bad_py.write_text('#!/bin/sh\necho "' + allowed_code + '" >&2\nexit 1\n')
+        fail3 = subprocess.run(['/bin/bash','-e','-c',step['run']],cwd=tmp_path,
+                               env={'PATH':str(tmp_path),'GITHUB_EVENT_NAME':event},
+                               capture_output=True,text=True)
+        assert fail3.returncode == 1 and allowed_code in fail3.stdout
+
+
+def test_secret_codec_and_error_retry(env, monkeypatch):
+    import gzip
+    from engines import cloud_inputs
+    feed, client, d = env
+    feed.now = pd.Timestamp('2027-01-05T21:10Z')
+    plain_secrets = inputs(d)
+    assert cloud_inputs.decode(plain_secrets)['trades.json'] == (d / 'trades.json').read_bytes()
+
+    # Force gz codec and verify compact compression + round-trip.
+    gz_secrets = cloud_inputs.encode(d, now=feed.now.to_pydatetime(), codec='gz')
+    assert all(gz_secrets[k].startswith(cloud_inputs.GZ_PREFIX) for k in FILES)
+    decoded_gz = cloud_inputs.decode(gz_secrets)
+    assert json.loads(decoded_gz['trades.json']) == json.loads((d / 'trades.json').read_bytes())
+
+    # Auto mode switches to gz once compact plain base64 exceeds AUTO_GZ_THRESHOLD.
+    big_trades = [{'date':'2026-10-01','symbol':'QQQM','action':'买入','price':100,'shares':1,'commission':0,'type':'定投','note':'x'*120} for _ in range(180)]
+    live.write(d / 'trades.json', big_trades)
+    auto_secrets = cloud_inputs.encode(d, now=feed.now.to_pydatetime(), codec='auto')
+    assert auto_secrets['TRADES_B64'].startswith(cloud_inputs.GZ_PREFIX)
+    assert len(auto_secrets['TRADES_B64']) < cloud_inputs.MAX_SECRET_LEN
+    assert json.loads(cloud_inputs.decode(auto_secrets)['trades.json']) == big_trades
+
+    # Reject malformed base64, corrupted gzip payload, trailing garbage, and oversized decompression.
+    with pytest.raises(ValueError, match='invalid private input'):
+        cloud_inputs.decode(dict(plain_secrets, TRADES_B64='!not-base64!'))
+    bad = dict(gz_secrets, TRADES_B64='gz:' + base64.b64encode(b'not-gzip').decode())
+    with pytest.raises(ValueError, match='invalid private input'):
+        cloud_inputs.decode(bad)
+    raw_gz = gzip.compress(b'[]', mtime=0) + b'tail'
+    bad_tail = dict(gz_secrets, TRADES_B64='gz:' + base64.b64encode(raw_gz).decode())
+    with pytest.raises(ValueError, match='invalid private input'):
+        cloud_inputs.decode(bad_tail)
+    monkeypatch.setattr(cloud_inputs, 'MAX_DECOMPRESSED_BYTES', 4)
+    with pytest.raises(ValueError, match='invalid private input'):
+        cloud_inputs.decode(dict(gz_secrets, TRADES_B64='gz:' + base64.b64encode(gzip.compress(b'[{"a":1}]', mtime=0)).decode()))
+
+    # Sanitized error classification never leaks private exception text.
+    assert compute.classify_error(ValueError('PRIVATE_AMOUNT_98765')) == 'unexpected:ValueError'
+    assert compute.classify_error(ValueError('incomplete market: partial:QQQ,^MOVE,bad$sym')) == 'market_incomplete:partial:QQQ,^MOVE'
+    assert compute.classify_error(ValueError('missing secret: TRADES_B64')) == 'missing_secret:TRADES_B64'
+
+    # Transient retry invokes main twice with fresh dict copies; non-transient fails immediately.
+    calls = []
+    def flaky(arg):
+        calls.append(dict(arg))
+        arg.pop('TRADES_B64', None)
+        if len(calls) == 1:
+            raise ValueError('incomplete market: partial:QQQ')
+    monkeypatch.setattr(compute, 'main', flaky)
+    sleeps = []
+    assert compute.run_cloud_cli(dict(gz_secrets), attempts=2, retry_delay=1, sleep_fn=sleeps.append) == 0
+    assert len(calls) == 2 and sleeps == [1] and 'TRADES_B64' in calls[1]
+    def permanent(arg):
+        calls.append('perm')
+        raise ValueError('frozen archive conflict')
+    monkeypatch.setattr(compute, 'main', permanent)
+    assert compute.run_cloud_cli(dict(gz_secrets), attempts=2, retry_delay=1, sleep_fn=sleeps.append) == 1
+    assert calls.count('perm') == 1
 
 
 def test_monthly_parity(env):

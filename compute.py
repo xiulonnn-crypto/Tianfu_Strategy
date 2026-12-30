@@ -1,9 +1,11 @@
 """Publish one validated batch from an isolated temporary ledger copy."""
 import json
 import os
+import re
 import sys
 import shutil
-from engines.cloud_inputs import restore, digest
+import time
+from engines.cloud_inputs import FILES, restore, digest
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -136,6 +138,8 @@ def generate(client, previous, cloud=False):
             any(x.get('reason','').startswith('yfinance:') for x in sync.json.get('skipped',[]))):
         raise ValueError('corporate action sync failed')
 
+    raw_missing = []
+
     def collect(url,name):
         response = client.get(url)
         if response.status_code!=200:
@@ -144,6 +148,8 @@ def generate(client, previous, cloud=False):
         if isinstance(data,dict) and (data.get('status')=='invalid' or
                 data.get('issue') or data.get('reason')=='missing_quote'):
             raise ValueError('invalid snapshot: '+name)
+        if name=='gmas-signals.json' and isinstance(data,dict):
+            raw_missing[:]=((data.get('quality') or {}).get('missing_symbols') or [])
         docs[name]=sanitize(name,data)
 
     history='gmas-signal-history.json'
@@ -161,7 +167,10 @@ def generate(client, previous, cloud=False):
                 collect('/api/asset-analysis/'+sym,'asset-analysis-'+sym+'.json')
     signals=docs['gmas-signals.json']
     if signals['quality']['status'] not in ('ready','provisional'):
-        raise ValueError('incomplete market')
+        q=signals['quality']
+        missing=','.join(s for s in raw_missing if isinstance(s,str) and re.fullmatch(r'[A-Z0-9.^-]{1,16}',s))
+        detail=q['status']+(':'+missing if missing else '')
+        raise ValueError('incomplete market: '+detail)
     if old:
         merge_history(old,docs[history])
     entries=docs[history]['entries']
@@ -213,5 +222,95 @@ def main(secrets=None):
         publish(docs,OUTPUT_DIR,work)
 
 
+_SAFE_ERROR_CODES = {
+    'inconsistent input generation': 'inconsistent_digest',
+    'invalid private input': 'invalid_private_input',
+    'missing frozen archive': 'missing_frozen_archive',
+    'secret size limit': 'secret_size_limit',
+    'invalid codec': 'invalid_codec',
+    'corporate action sync failed': 'corp_actions_sync_failed',
+    'incomplete market': 'market_incomplete',
+    'conflicting public month': 'conflicting_public_month',
+    'history date conflict': 'history_date_conflict',
+    'missing prior month': 'missing_prior_month',
+    'damaged prior batch': 'damaged_prior_batch',
+    'missing prior history': 'missing_prior_history',
+    'future local confirmation': 'future_local_confirmation',
+    'stale settings': 'stale_settings',
+    'local confirmation conflict': 'local_confirmation_conflict',
+    'inconsistent latest signal': 'inconsistent_latest_signal',
+    'frozen archive conflict': 'frozen_archive_conflict',
+    'incomplete archive': 'incomplete_archive',
+    'missing input': 'missing_input',
+    'unexpected staged entry': 'unexpected_staged_entry',
+    'incomplete batch': 'incomplete_batch',
+    'batch mismatch': 'batch_mismatch',
+    'invalid version': 'invalid_version',
+    'unexpected public field': 'unexpected_public_field',
+    'noncanonical file': 'noncanonical_file',
+}
+_SAFE_CODE_RE = re.compile(r'^[A-Za-z0-9_.:,^=-]{1,120}$')
+_TRANSIENT_PREFIXES = (
+    'corp_actions_sync_failed',
+    'market_incomplete',
+    'invalid_snapshot:',
+    'endpoint_failed:',
+    'unexpected:ConnectionError',
+    'unexpected:TimeoutError',
+    'unexpected:HTTPError',
+    'unexpected:OSError',
+    'unexpected:URLError',
+)
+_ALLOWED_SECRET_KEYS = frozenset((*FILES, 'GMAS_INPUT_DIGEST'))
+
+
+def classify_error(exc):
+    """Map an exception to a closed, leak-free reason code for CI logs."""
+    msg = str(exc) if isinstance(exc, ValueError) else ''
+    if msg in _SAFE_ERROR_CODES:
+        code = _SAFE_ERROR_CODES[msg]
+    elif msg.startswith('missing secret: '):
+        key = msg[len('missing secret: '):]
+        code = 'missing_secret:' + (key if key in _ALLOWED_SECRET_KEYS else 'unknown')
+    elif msg.startswith('endpoint failed: '):
+        name = msg[len('endpoint failed: '):]
+        code = 'endpoint_failed:' + (name if re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', name) else 'unknown')
+    elif msg.startswith('invalid snapshot: '):
+        name = msg[len('invalid snapshot: '):]
+        code = 'invalid_snapshot:' + (name if re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', name) else 'unknown')
+    elif msg.startswith('incomplete market: '):
+        detail = msg[len('incomplete market: '):]
+        status, _, syms = detail.partition(':')
+        status = status if status in ('partial', 'stale', 'invalid', 'unavailable') else 'unknown'
+        safe_syms = [s for s in syms.split(',') if re.fullmatch(r'[A-Z0-9.^-]{1,16}', s)][:8]
+        code = 'market_incomplete:' + status + (':' + ','.join(safe_syms) if safe_syms else '')
+    elif isinstance(exc, KeyError) and exc.args and exc.args[0] in _ALLOWED_SECRET_KEYS:
+        code = 'missing_secret:' + str(exc.args[0])
+    else:
+        cls_name = type(exc).__name__
+        if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,40}', cls_name):
+            cls_name = 'error'
+        code = 'unexpected:' + cls_name
+    return code if _SAFE_CODE_RE.fullmatch(code) else 'unexpected:error'
+
+
+def run_cloud_cli(env, attempts=2, retry_delay=15, sleep_fn=time.sleep):
+    """Run cloud batch generation with one transient retry and sanitized failure output."""
+    for attempt in range(1, max(1, attempts) + 1):
+        try:
+            main(dict(env))
+            return 0
+        except Exception as exc:
+            code = classify_error(exc)
+            if attempt < attempts and code.startswith(_TRANSIENT_PREFIXES):
+                sleep_fn(retry_delay)
+                continue
+            print('BATCH_REJECTED:' + code, file=sys.stderr)
+            return 1
+    return 1
+
+
 if __name__=='__main__':
-    main(os.environ if sys.argv[1:]==['--cloud'] else None)
+    if sys.argv[1:]==['--cloud']:
+        raise SystemExit(run_cloud_cli(os.environ))
+    main(None)

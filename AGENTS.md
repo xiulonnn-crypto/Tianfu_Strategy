@@ -19,13 +19,15 @@
 
 - 改 `server.py` 后需重启服务（Ctrl+C → `python3 server.py`）
 - 新增 GET 端点时需同步更新 `compute.py` 的端点列表与脱敏逻辑
-- **云端敏感信息双保险**：① `index.html` 在 `github.io` 下必须 `__sensitiveHidden = true`（初始化与 `doInit` 各一处）；交易明细 tab 保留价格列明文，股数/佣金列用 `cloud-hide-col` 直接隐藏；其余金额/股数经 `_m()` / `_usd()` 显示 `***`。② `compute.py` 的 `_sanitize_trades` 须将 `shares`、`commission` 置 `null`，保留 `price`。改任一层须跑 `pytest tests/test_cloud_sensitive.py`
-- 所有改动只在 `us-stock-trading-assistant/` 子目录中进行
-- **新 clone 或换机器后**运行一次 `git config core.hooksPath .githooks` 启用项目内的 pre-push 钩子；它负责 ① CHANGELOG 自动版本化 ② 推送 `main` 时调用 `./sync-secrets.sh` 同步原始数据到 GitHub Secrets。未启用时推送不会同步 Secrets，CI 重算 `data/computed/*.json` 会长期用旧数据
+- **云端敏感信息双保险**：① `index.html` 与 `js/common.js` 在 `github.io` 下必须 `__sensitiveHidden = true`；交易明细 tab 保留价格列明文，股数/佣金列用 `cloud-hide-col` 直接隐藏；其余金额/股数经 `_m()` / `_usd()` 显示 `***`。② `compute.py` 经 `engines/gmas_public.py` 严格白名单脱敏（`trades.json` 的 `shares`/`commission` 置 `null`、保留 `price`、`id` 不外泄）并由 `engines/public_gate.py` 校验。改任一层须跑 `pytest tests/test_cloud_sensitive.py tests/test_public_gate.py`
+- **前端模块化**：改 `js/common.js` 或 `js/tabs/*.js` 后须运行 `python3 scripts/concat_js_modules.py`，同步生成 `js/main.js` 与离线演示页 `preview/index.html`。
+- **稳定记录 ID**：新建交易（含 `corp-actions/sync`）与出入金记录自动生成 `t_*` / `f_*` UUID 前缀 `id`，更新记录须保留原有 `id`；**禁止**对历史记录批量重编号或改写无 `id` 旧记录（旧记录继续通过内容指纹回退引用）。
+- **所有改动**只在 `us-stock-trading-assistant/` 子目录中进行
+- **新 clone 或换机器后**运行一次 `git config core.hooksPath .githooks` 启用项目内的 pre-push 钩子；它负责 ① 公开数据门禁校验 ② CHANGELOG 自动版本化 ③ 推送 `main` 时调用 `./sync-secrets.sh` 同步原始数据到 GitHub Secrets。未启用时推送不会同步 Secrets，CI 重算 `data/computed/*.json` 会长期用旧数据
 
 ## 运行环境
 
-- macOS，用 `python3` / `pip3`，端口 **1001**
+- macOS，用 `python3` / `pip3`，端口 **1001**；CI 使用 Python **3.11**（本机默认 `python3` 为 `3.9.6`，可选 `uv` 管理的 Python 3.12 环境）
 - 启动：`cd us-stock-trading-assistant && python3 server.py`
 
 ## 架构速览
@@ -35,12 +37,15 @@
   ├─ 本地模式 → http://localhost:1001/api/* → Flask → data/*.json
   └─ 云端模式 → ./data/computed/*.json（静态，只读）
 
-CI (GitHub Actions)
-  git push main → .githooks/pre-push → ① CHANGELOG 版本化 + ② ./sync-secrets.sh（需 gh CLI 已登录）
-  Secrets(base64) → data/*.json → compute.py → data/computed/*.json → [skip ci] 提交
+CI (GitHub Actions · Node.js 24 actions)
+  git push main → .githooks/pre-push → 门禁 + CHANGELOG + ./sync-secrets.sh（需 gh CLI 已登录）
+  Secrets（TRADES_B64 / FUND_RECORDS_B64 / MODEL_STATE_B64 / GMAS_V131_ARCHIVE_B64 / GMAS_INPUT_DIGEST）
+    → 兼容 plain base64 与 gz:<base64>（>32 KiB 自动压缩，支持 GMAS_SECRET_CODEC=gz；上限 48 KiB）
+    → data/*.json → compute.py --cloud（瞬时错误自动重试 1 次，失败仅输出脱敏 BATCH_REJECTED:<code>）
+    → data/computed/*.json → public_gate --index → [skip ci] 提交
 ```
 
-**说明：** 原始数据在 `.gitignore` 中，仓库里只有预计算结果。CI 只能从 Secrets 还原 `data/*.json`；若只 `git push` 而不更新 Secrets，预计算仍用旧数据。项目通过 `git config core.hooksPath .githooks` 启用 `.githooks/pre-push`，它仅在推送 **refs/heads/main** 时调用 `./sync-secrets.sh`；其他分支跳过。同步失败会阻止 push，紧急可用 `git push --no-verify` 绕过（不推荐，云端仍会旧）。注意：`.git/hooks/` 在本项目已被 `core.hooksPath` 屏蔽，不要往那里放脚本（不会被调用）。
+**说明：** 原始数据与冻结归档（`data/gmas_v131_archive.json`、`data/gmas_*.json*`）在 `.gitignore` 中，仓库里只有预计算结果。自 `v2_start_date`（默认 `2027-01-04`）起，须先用 `python3 scripts/freeze_v131_archive.py`（美东 `2027-01-03` 起允许正式落盘；`--dry-run` 仅在隔离缓存内校验，不写 `data/`）生成方案 1A 冻结归档，否则 `sync-secrets.sh` 与 CI `--cloud` 均会拒绝运行。纯录数据（无代码提交）时，直接运行 `./sync-secrets.sh` 并等待 cron 或执行 `gh workflow run compute.yml`。项目通过 `git config core.hooksPath .githooks` 启用 `.githooks/pre-push`，仅在推送 **refs/heads/main** 时同步 Secrets。
 
 ## API 一览
 
@@ -75,5 +80,6 @@ CI (GitHub Actions)
 
 ## 测试
 
-- 现有冒烟测试：`python3 test_edit_delete.py`
-- 规划迁移至 pytest，见 [TECHNICAL.md](TECHNICAL.md#5-测试)
+- 回归测试：`python3 -m pytest -q`（含浏览器用例时需设置 `GMAS_UI_DEPS=/Users/wangyl/.cache/gmas-ui-deps`）
+- 云端门禁定向测试：`python3 -m pytest -q tests/test_cloud_sensitive.py tests/test_public_gate.py tests/test_m5_cloud.py tests/test_pre_cutover_launch.py`
+- 旧冒烟测试：`python3 test_edit_delete.py`

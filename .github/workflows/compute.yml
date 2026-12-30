@@ -29,10 +29,11 @@ jobs:
   compute:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -51,7 +52,20 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3; do
-            python3 compute.py --cloud >/dev/null 2>&1 || { echo "Batch rejected. Check inputs, archive, history and market."; exit 1; }
+            if ! err=$(python3 compute.py --cloud 2>&1 >/dev/null); then
+              reason=""
+              while IFS= read -r line; do
+                if [ "${#line}" -le 135 ] && [[ "$line" =~ ^BATCH_REJECTED:(missing_secret:([A-Z0-9_]+|unknown)|endpoint_failed:(asset-analysis-[A-Z0-9.-]+\.json|[a-z0-9_.-]+)|invalid_snapshot:(asset-analysis-[A-Z0-9.-]+\.json|[a-z0-9_.-]+)|market_incomplete(:[a-z]+(:[A-Z0-9.,^-]+)?)?|unexpected:[A-Za-z_][A-Za-z0-9_]*|[a-z0-9_]+)$ ]]; then
+                  reason="$line"
+                fi
+              done <<< "$err"
+              if [ -n "$reason" ]; then
+                echo "$reason"
+              else
+                echo "Batch rejected. Check inputs, archive, history and market."
+              fi
+              exit 1
+            fi
             git add -A -- data/computed/
             python3 -m engines.public_gate --index
             if git diff --cached --quiet; then exit 0; fi

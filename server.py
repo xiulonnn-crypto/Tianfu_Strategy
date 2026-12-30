@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1844,6 +1845,10 @@ def api_fund_records():
     return jsonify(get_fund_records())
 
 
+def _new_record_id(prefix):
+    return f"{prefix}_{uuid.uuid4().hex[:16]}"
+
+
 @app.route("/api/fund-records", methods=["POST"])
 def api_fund_records_post():
     """新增一条出入金记录"""
@@ -1858,7 +1863,7 @@ def api_fund_records_post():
     except (TypeError, ValueError):
         return jsonify({"error": "amount 需为数字"}), 400
     records = get_fund_records()
-    row = {"date": date, "amount": amount, "note": note}
+    row = {"id": _new_record_id("f"), "date": date, "amount": amount, "note": note}
     if any(r.get("date")==date and _signed_fund_amount(r)==_signed_fund_amount(row) for r in records):
         if request.headers.get("X-Confirm-Duplicate") != str(len(records)):
             return jsonify(error="同日同额资金记录已存在", duplicate_at=len(records)), 409
@@ -1903,7 +1908,11 @@ def api_fund_records_update():
         amount = float(amount)
     except (TypeError, ValueError):
         return jsonify({"error": "amount 需为数字"}), 400
-    records[idx] = {"date": date, "amount": amount, "note": note}
+    existing = records[idx] or {}
+    updated = {"date": date, "amount": amount, "note": note}
+    if "id" in existing:
+        updated["id"] = existing["id"]
+    records[idx] = updated
     save_json(FUND_FILE, records)
     return jsonify({"ok": True})
 
@@ -1927,6 +1936,7 @@ def api_trades_post():
         row, err = _trade_row_from_request(item)
         if err:
             return jsonify(error=err), 400
+        row["id"] = _new_record_id("t")
         rows.append(row)
     trades_list = get_trades()
     def fill_key(r):
@@ -3113,6 +3123,7 @@ def sync_corp_actions_from_yfinance(symbol_filter=None):
                     skipped.append({"symbol": sym, "date": ex_d, "kind": "div", "reason": "再投资股数过小"})
                     continue
                 row = {
+                    "id": _new_record_id("t"),
                     "date": ex_d,
                     "symbol": sym,
                     "action": "买入",
@@ -3144,6 +3155,7 @@ def sync_corp_actions_from_yfinance(symbol_filter=None):
                     continue
                 new_sh = round(old_sh * ratio, 6)
                 sell_r = {
+                    "id": _new_record_id("t"),
                     "date": ex_d,
                     "symbol": sym,
                     "action": "卖出",
@@ -3156,6 +3168,7 @@ def sync_corp_actions_from_yfinance(symbol_filter=None):
                     "split_ratio": ratio,
                 }
                 buy_r = {
+                    "id": _new_record_id("t"),
                     "date": ex_d,
                     "symbol": sym,
                     "action": "买入",

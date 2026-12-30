@@ -64,7 +64,8 @@ def test_restore_after_fill(env, monkeypatch):
     frozen = manifest(restored)
     trades = client.get('/api/trades').json
     funds = client.get('/api/fund-records').json
-    assert trades == [old, fill]
+    assert 'id' not in trades[0] and trades[1]['id'].startswith('t_')
+    assert [{k:v for k,v in r.items() if k!='id'} for r in trades] == [old, fill]
     assert client.get('/api/archive/v131/signal-history').json['entries'] == [dict(signal, source='recorded')]
     snap = client.get('/api/gmas/signal-history').json['entries'][-1]
     assert snap['execution_status'] == 'partial'

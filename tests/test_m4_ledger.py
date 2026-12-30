@@ -18,14 +18,31 @@ def test_linked_batch(env):
     _, client, _ = env
     post = client.post
     assert post('/api/trades', json={'rows':[BUY,dict(BUY,symbol='BOXX')]}).status_code == 200
+    orig_ids = [r['id'] for r in client.get('/api/trades').json]
+    assert len(set(orig_ids)) == 2 and all(i.startswith('t_') for i in orig_ids)
     assert post('/api/trades/update', json=dict(BUY,index=1,symbol='BOXX',shares=5)).status_code == 200
     rows = client.get('/api/trades').json
-    assert rows == [BUY,dict(BUY,symbol='BOXX',shares=5)]
+    assert [r['id'] for r in rows] == orig_ids
+    assert [{k:v for k,v in r.items() if k!='id'} for r in rows] == [BUY,dict(BUY,symbol='BOXX',shares=5)]
     assert server.compute_pure_cash_position(rows, []) == -750.70
     assert ledger(rows, [dict(date='2027-01-04',amount=1000)], '2027-01-04')[1] == pytest.approx(249.30)
     for row in sanitize('trades.json', rows):
         assert row['type']=='再平衡' and row['price']==50 and row['shares'] is row['commission'] is None
-        assert 'batch_id' not in row and 'signal_month' not in row
+        assert 'batch_id' not in row and 'signal_month' not in row and 'id' not in row
+
+
+def test_fund_record_ids_created_and_preserved(env):
+    _, client, _ = env
+    assert client.post('/api/fund-records', json={'date':'2027-01-04','amount':1000,'note':'init'}).status_code == 200
+    created = client.get('/api/fund-records').json
+    assert len(created) == 2 and created[0]['id'] == 'ref' and created[1]['id'].startswith('f_')
+    fid = created[1]['id']
+    assert client.post('/api/fund-records/update', json={'index':1,'date':'2027-01-05','amount':1200,'note':'edited'}).status_code == 200
+    assert client.post('/api/fund-records/update', json={'index':0,'date':'2026-12-20','amount':100000,'note':'updated'}).status_code == 200
+    updated = client.get('/api/fund-records').json
+    assert updated[0]['id'] == 'ref' and updated[0]['note'] == 'updated'
+    assert updated[1] == {'id':fid,'date':'2027-01-05','amount':1200.0,'note':'edited'}
+    assert all('id' not in row for row in sanitize('fund-records.json', updated))
 
 
 @pytest.mark.parametrize('change', [
@@ -84,7 +101,7 @@ def test_paste_edit_filtered(env):
         page.click('#btnParseSmartPaste')
         page.click('#btnSubmitSmartPaste')
         page.wait_for_selector('#tradesTableBody tr[data-index="2"]')
-        assert client.get('/api/trades').json[1]==BUY
+        assert {k:v for k,v in client.get('/api/trades').json[1].items() if k!='id'}==BUY
         page.select_option('#tradeEra','gmas')
         assert page.locator('#tradesTableBody tr').count()==2
         page.select_option('#tradeFilterSymbol','BOXX')

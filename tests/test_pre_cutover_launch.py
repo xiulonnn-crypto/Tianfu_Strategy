@@ -136,10 +136,13 @@ def test_freeze_script_option_1a_builds_and_validates(env, monkeypatch):
     assert summary["entry_count"] == 1
     assert all(sz <= 48 * 1024 for sz in summary["secret_b64_bytes"].values())
 
-    # CLI dry-run exits 0 and writes nothing; live write before cutoff (pinned clock) exits 2.
+    # CLI dry-run exits 0 and writes nothing (including price/quantile caches); live write before cutoff exits 2.
+    live.write(server.PRICE_CACHE_FILE, {"version": 1, "prices": {}})
+    price_before = server.PRICE_CACHE_FILE.read_bytes()
     feed.now = pd.Timestamp("2026-12-26T21:10Z")
     assert freezer.main(["--dry-run"]) == 0
     assert not (directory / "gmas_v131_archive.json").exists()
+    assert server.PRICE_CACHE_FILE.read_bytes() == price_before
     assert freezer.main([]) == 2
     assert not (directory / "gmas_v131_archive.json").exists()
 

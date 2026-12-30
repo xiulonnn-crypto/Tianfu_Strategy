@@ -88,6 +88,8 @@ def build_archive(server_mod, cutoff: str | None = None) -> dict:
     orig_funds = server_mod.get_fund_records
     orig_data_dir = server_mod.DATA_DIR
     orig_sh_file = server_mod.SIGNAL_HISTORY_FILE
+    orig_price_cache = server_mod.PRICE_CACHE_FILE
+    orig_quantile_cache = server_mod.QUANTILE_CACHE_FILE
     frozen_dt = datetime.fromisoformat(boundary + "T21:00:00+00:00")
     try:
         server_mod.app.config["GMAS_CLOCK"] = lambda: frozen_dt
@@ -98,27 +100,44 @@ def build_archive(server_mod, cutoff: str | None = None) -> dict:
         server_mod.get_fund_records = lambda: [
             f for f in orig_funds() if isinstance(f, dict) and str(f.get("date", ""))[:10] <= target_cutoff
         ]
-        with server_mod.app.test_request_context():
-            enriched = server_mod.api_signal_history().get_json()
-        entries = [
-            dict(row, backfilled=False, source="recorded")
-            for row in enriched.get("entries", [])
-            if isinstance(row, dict) and _iso_date(row.get("date")) and row["date"] <= target_cutoff
-        ]
-        if not entries:
-            entries = recorded
-
-        # Build derived signals, reserve and 5-period reviews from filtered recorded history only.
+        # Build derived history, signals, reserve and 5-period reviews inside isolated caches
+        # so neither --dry-run nor live freeze mutates live data/ caches.
         with tempfile.TemporaryDirectory(prefix="gmas-freeze-calc-") as tmp_dir:
             tmp = Path(tmp_dir)
-            filtered_sh = tmp / "signal_history.json"
-            filtered_sh.write_text(
-                json.dumps({"version": 1, "entries": entries}, ensure_ascii=False),
-                encoding="utf-8",
-            )
-            server_mod.DATA_DIR = tmp
-            server_mod.SIGNAL_HISTORY_FILE = filtered_sh
             try:
+                for attr, fname in (
+                    ("PRICE_CACHE_FILE", "price_cache.json"),
+                    ("QUANTILE_CACHE_FILE", "quantile_cache.json"),
+                ):
+                    src = getattr(server_mod, attr)
+                    dst = tmp / fname
+                    if src.exists():
+                        shutil.copyfile(src, dst)
+                    setattr(server_mod, attr, dst)
+                for fname in ("gmas_market_cache.json", "gmas_indicator_cache.json"):
+                    src = orig_data_dir / fname
+                    if src.exists():
+                        shutil.copyfile(src, tmp / fname)
+                filtered_sh = tmp / "signal_history.json"
+                filtered_sh.write_text(
+                    json.dumps({"version": 1, "entries": recorded}, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                server_mod.DATA_DIR = tmp
+                server_mod.SIGNAL_HISTORY_FILE = filtered_sh
+                with server_mod.app.test_request_context():
+                    enriched = server_mod.api_signal_history().get_json()
+                entries = [
+                    dict(row, backfilled=False, source="recorded")
+                    for row in enriched.get("entries", [])
+                    if isinstance(row, dict) and _iso_date(row.get("date")) and row["date"] <= target_cutoff
+                ]
+                if not entries:
+                    entries = recorded
+                filtered_sh.write_text(
+                    json.dumps({"version": 1, "entries": entries}, ensure_ascii=False),
+                    encoding="utf-8",
+                )
                 signals_obj = m4_review.report(server_mod, "archive/v131/signals")
                 signals_obj.pop("m4", None)
                 last = entries[-1]
@@ -149,6 +168,8 @@ def build_archive(server_mod, cutoff: str | None = None) -> dict:
             finally:
                 server_mod.DATA_DIR = orig_data_dir
                 server_mod.SIGNAL_HISTORY_FILE = orig_sh_file
+                server_mod.PRICE_CACHE_FILE = orig_price_cache
+                server_mod.QUANTILE_CACHE_FILE = orig_quantile_cache
     finally:
         server_mod.load_signal_history = orig_loader
         server_mod.get_trades = orig_trades
@@ -196,7 +217,17 @@ def validate_archive(server_mod, archive: dict) -> dict:
 
         orig_data_dir = server_mod.DATA_DIR
         orig_clock = server_mod.app.config.get("GMAS_CLOCK")
+        orig_price_cache = server_mod.PRICE_CACHE_FILE
+        orig_quantile_cache = server_mod.QUANTILE_CACHE_FILE
         try:
+            for attr, name in (
+                ("PRICE_CACHE_FILE", "price_cache.json"),
+                ("QUANTILE_CACHE_FILE", "quantile_cache.json"),
+            ):
+                src = getattr(server_mod, attr)
+                if src.exists():
+                    shutil.copyfile(src, d / name)
+                setattr(server_mod, attr, d / name)
             server_mod.DATA_DIR = d
             server_mod.app.config["GMAS_CLOCK"] = lambda: post_dt
             for route in (
@@ -222,6 +253,8 @@ def validate_archive(server_mod, archive: dict) -> dict:
                 gmas_public.sanitize("archive-v131-review-" + period + ".json", out)
         finally:
             server_mod.DATA_DIR = orig_data_dir
+            server_mod.PRICE_CACHE_FILE = orig_price_cache
+            server_mod.QUANTILE_CACHE_FILE = orig_quantile_cache
             if orig_clock is None:
                 server_mod.app.config.pop("GMAS_CLOCK", None)
             else:
