@@ -1985,11 +1985,11 @@ async function loadAllocation() {
 
     function openModal(id) {
       const modal = document.getElementById(id);
-      if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); }
+      if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); modal.setAttribute('aria-hidden', 'false'); }
     }
     function closeModal(id) {
       const modal = document.getElementById(id);
-      if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+      if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); modal.setAttribute('aria-hidden', 'true'); }
     }
 
 // --- tab: signals ---

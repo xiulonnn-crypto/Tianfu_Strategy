@@ -102,7 +102,7 @@ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hira
 
 ## 4. 全局骨架与导航
 
-- **单行机构顶部栏（`header`）**：左侧 Logo + `天府 v2.0 GMAS` + `V2.0` 徽章；中间横向主导航（5 个 Tab：`收益概览 / 资产配置 / 交易历史 / 模型信号 / 策略复盘`，活跃态底部 `2.5px solid #C5A858` 金线）；右侧集成 `行情基准日` / `数据版本` / `模式` 状态胶囊、云端 `刷新数据` 按钮（仅 `github.io` 可见）、本地 `一键隐藏` 脱敏开关、以及 `夜间` 切换按钮。
+- **单行机构顶部栏（`header`）**：左侧 Logo + `天府计划 2.0 GMAS` + `V2.0` 徽章（整体可点击，弹出 `#modalStrategyIntro` 策略简介弹窗）；中间横向主导航（5 个 Tab：`收益概览 / 资产配置 / 交易历史 / 模型信号 / 策略复盘`，活跃态底部 `2.5px solid #C5A858` 金线）；右侧集成 `行情基准日` / `数据版本` / `模式` 状态胶囊、云端 `刷新数据` 按钮（仅 `github.io` 可见）、本地 `一键隐藏` 脱敏开关、以及 `夜间` 切换按钮。
 - **主容器（`container-main`）**：桌面端 `max-width: 1360px` 居中，水平 `px-4`。
 - **移动端底部 Tab Bar（`<640px`）**：固定底部 `5` 项图标+短标签（`收益 / 配置 / 交易 / 信号 / 复盘`），安全区适配 `env(safe-area-inset-bottom)`，活跃态香槟金高亮与顶部金线。
 - **Hash 路由**：保留 `#returns`、`#allocation`、`#history/{fund|trades}`、`#signals`、`#review/{live|backtest|stress|archive}`（旧书签 `#stress` 自动重定向 `#review/stress`）。
@@ -192,7 +192,7 @@ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hira
 
 ## 6. 弹窗与云端隐私双保险
 
-- **弹窗**：`modalMethodology`（V2.0 口径说明）、`modalFund`（出入金）、`modalTrade`（2 列栅格 + GMAS 批次关联字段组）、`modalSmartPaste`（智能粘贴与解析预览）、`modalGhPat`（云端手动触发刷新 Token）。
+- **弹窗**：`modalStrategyIntro`（点击左上角标题打开的策略简介）、`modalMethodology`（V2.0 口径说明）、`modalFund`（出入金）、`modalTrade`（2 列栅格 + GMAS 批次关联字段组）、`modalSmartPaste`（智能粘贴与解析预览）、`modalGhPat`（云端手动触发刷新 Token）。
 - **云端双保险（`github.io`）**：
   1. 初始化与 `doInit()` 均强制 `window.__sensitiveHidden = true`，隐藏切换开关、新增/编辑/删除/同步按钮与出入金子标签。
   2. `.cloud-hide-col` 通过 `html.cloud-mode .cloud-hide-col { display: none !important; }` 统一覆盖表头与异步单元格。

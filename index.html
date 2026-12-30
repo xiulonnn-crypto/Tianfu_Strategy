@@ -303,7 +303,7 @@
       .h-64 { height: 185px !important; }
       .col-shares, .col-avg, .col-amount, .col-commission { display: none; }
       table th, table td { padding: 7px 8px !important; font-size: 12px; }
-      #modalFund > div, #modalTrade > div, #modalSmartPaste > div, #modalMethodology > div, #modalGhPat > div {
+      #modalFund > div, #modalTrade > div, #modalSmartPaste > div, #modalMethodology > div, #modalStrategyIntro > div, #modalGhPat > div {
         max-width: calc(100vw - 1.25rem) !important; padding: 16px !important;
       }
       #modalTrade > div { max-height: 88vh; }
@@ -319,13 +319,13 @@
   <!-- ==================== Institutional Single-Row Header ==================== -->
   <header class="tf-header sticky top-0 z-30">
     <div class="container-main px-4 py-2.5 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 min-w-0">
+      <button type="button" id="btnStrategyIntro" class="flex items-center gap-2.5 min-w-0 bg-transparent border-0 p-0 text-left cursor-pointer hover:opacity-90 transition-opacity focus:outline-none focus:ring-2 focus:ring-amber-300/60 rounded-md" onclick="if(window.__openModal)window.__openModal('modalStrategyIntro')" title="点击查看天府计划 2.0 GMAS 策略简介" aria-haspopup="dialog" aria-controls="modalStrategyIntro">
         <div class="tf-logo-mark" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C5A858" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
         </div>
-        <h1 class="text-base font-bold tracking-tight truncate text-white">天府 v2.0 GMAS</h1>
+        <h1 class="text-base font-bold tracking-tight truncate text-white">天府计划 2.0 GMAS</h1>
         <span class="tf-num text-[11px] px-1.5 py-0.5 rounded font-semibold shrink-0" style="background: rgba(197,168,88,0.2); color: #E5C878;">V2.0</span>
-      </div>
+      </button>
 
       <nav class="flex items-center gap-0.5" id="mainNav" aria-label="主导航">
         <button type="button" class="nav-btn is-active" data-section="returns" onclick="if(window.__navClick)window.__navClick('returns')">收益概览</button>
@@ -810,6 +810,87 @@
     </section>
   </main>
 
+  <!-- 弹窗：天府 v2.0 GMAS 策略简介 -->
+  <div id="modalStrategyIntro" class="fixed inset-0 bg-slate-900/55 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="modalStrategyIntroTitle" aria-hidden="true" onclick="if(event.target===this&&window.__closeModal)window.__closeModal('modalStrategyIntro')">
+    <div class="tf-modal-panel w-full max-w-xl p-5 max-h-[90vh] overflow-y-auto relative">
+      <div class="flex justify-between items-start gap-3 mb-3">
+        <div>
+          <h3 id="modalStrategyIntroTitle" class="text-base font-bold" style="color: var(--tf-text1);">天府计划 2.0 GMAS · 策略简介</h3>
+          <p class="text-xs mt-1" style="color: var(--tf-text3);">每月只看一次、按市场风险自动换挡的家庭稳健美股配置策略</p>
+        </div>
+        <button type="button" class="text-lg leading-none px-1 shrink-0" style="color: var(--tf-text3);" onclick="if(window.__closeModal)window.__closeModal('modalStrategyIntro')" aria-label="关闭">&times;</button>
+      </div>
+      <div class="text-xs space-y-3 leading-relaxed" style="color: var(--tf-text2);">
+        <p class="rounded-lg p-3" style="background: var(--tf-brand-soft); color: var(--tf-text1);">
+          一句话理解：<strong>牛市稳健进攻，震荡控波平衡，熊市和急性危机果断退守短债。</strong>策略不预测明天涨跌，而是根据趋势、波动率、信用、利率与市场广度五个维度，每月收盘后切换一次目标仓位。
+        </p>
+
+        <div>
+          <div class="font-semibold mb-1.5" style="color: var(--tf-text1);">5 只核心资产各司其职</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <div class="rounded-md px-2.5 py-1.5" style="background: var(--tf-subtle);"><strong style="color: var(--tf-text1);">QLD</strong> · 2 倍纳指，只在最安全的 G1 启用（上限 40%）</div>
+            <div class="rounded-md px-2.5 py-1.5" style="background: var(--tf-subtle);"><strong style="color: var(--tf-text1);">QQQM</strong> · 纳指 100，核心成长仓位</div>
+            <div class="rounded-md px-2.5 py-1.5" style="background: var(--tf-subtle);"><strong style="color: var(--tf-text1);">BRK.B</strong> · 伯克希尔，价值压舱锚</div>
+            <div class="rounded-md px-2.5 py-1.5" style="background: var(--tf-subtle);"><strong style="color: var(--tf-text1);">IAU</strong> · 黄金，抗通胀与避险锚</div>
+            <div class="rounded-md px-2.5 py-1.5 sm:col-span-2" style="background: var(--tf-subtle);"><strong style="color: var(--tf-text1);">BOXX</strong> · 短债现金等价 ETF，防守蓄水池（承接其余仓位）</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="font-semibold mb-1.5" style="color: var(--tf-text1);">4 个档位怎么切换（按风险优先级判断）</div>
+          <div class="overflow-x-auto rounded-lg" style="border: 1px solid var(--tf-border);">
+            <table class="w-full text-left border-collapse tf-num">
+              <thead>
+                <tr style="background: var(--tf-subtle);">
+                  <th class="px-2.5 py-1.5 font-semibold" style="color: var(--tf-text3);">档位</th>
+                  <th class="px-2.5 py-1.5 font-semibold" style="color: var(--tf-text3);">适用环境</th>
+                  <th class="px-2.5 py-1.5 font-semibold" style="color: var(--tf-text3);">典型目标权重</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="border-top: 1px solid var(--tf-border);">
+                  <td class="px-2.5 py-1.5 whitespace-nowrap font-bold" style="color: var(--tf-pos);">G1 杠杆进攻</td>
+                  <td class="px-2.5 py-1.5">趋势健康、低波且宏观转好</td>
+                  <td class="px-2.5 py-1.5">QLD 40% / QQQM 20% / BRK.B 22% / IAU 18%（弱锚释放给 QQQM 或 BOXX）</td>
+                </tr>
+                <tr style="border-top: 1px solid var(--tf-border);">
+                  <td class="px-2.5 py-1.5 whitespace-nowrap font-bold" style="color: var(--tf-brand);">G2 稳健平衡</td>
+                  <td class="px-2.5 py-1.5">常态震荡或利率冲击</td>
+                  <td class="px-2.5 py-1.5">QLD 0%；常规 QQQM 62%/48%，利率冲击 38%/20%，余量配双锚与 BOXX</td>
+                </tr>
+                <tr style="border-top: 1px solid var(--tf-border);">
+                  <td class="px-2.5 py-1.5 whitespace-nowrap font-bold" style="color: var(--tf-warn);">G3 熊市防守</td>
+                  <td class="px-2.5 py-1.5">确认科技熊市且未反弹解除</td>
+                  <td class="px-2.5 py-1.5">QLD/QQQM 0%；健康时最多 BRK.B 38% + IAU 35%，余量 BOXX</td>
+                </tr>
+                <tr style="border-top: 1px solid var(--tf-border);">
+                  <td class="px-2.5 py-1.5 whitespace-nowrap font-bold" style="color: var(--tf-neg);">G4 危机全防</td>
+                  <td class="px-2.5 py-1.5">急性危机或双锚也转弱（全熊）</td>
+                  <td class="px-2.5 py-1.5">全熊 100% BOXX；急性危机满足条件时保留 20% IAU</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="font-semibold mb-1" style="color: var(--tf-text1);">平时怎么执行</div>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><strong style="color: var(--tf-text1);">月末定档，月中不动</strong>：平时页面上的档位只是“预计值”；每月最后一个美股交易日收盘后锁定下月正式档位，次月首个交易日手动执行（遇 FOMC 且波动偏高可顺延）。</li>
+            <li><strong style="color: var(--tf-text1);">8% 调仓死区</strong>：同档位且五资产总偏离 <code>ΔW &lt; 8%</code> 时不折腾；有新入金时只买入低配资产填坑，不卖存量、不买零目标。</li>
+            <li><strong style="color: var(--tf-text1);">先卖后买，零融资</strong>：卖出成交并核实可用现金后再买；本工具只做记录与计算建议，不连接券商、不自动下单。</li>
+          </ul>
+        </div>
+
+        <p class="text-[11px]" style="color: var(--tf-text3);">注：2027-01-04 起进入 GMAS 实盘时期；此前历史归入天府 v1.3.1 归档（只读）。详细计算指标可点下方“查看口径说明”。</p>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2 mt-4">
+        <button type="button" class="tf-btn-outline px-3 py-1.5 text-xs" onclick="if(window.__closeModal)window.__closeModal('modalStrategyIntro');if(window.__openModal)window.__openModal('modalMethodology')">查看口径说明</button>
+        <button type="button" class="tf-btn-primary px-4 py-1.5 text-xs" onclick="if(window.__closeModal)window.__closeModal('modalStrategyIntro')">知道了</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 弹窗：指标口径说明 -->
   <div id="modalMethodology" class="fixed inset-0 bg-slate-900/55 hidden items-center justify-center z-50 p-4" aria-hidden="true">
     <div class="tf-modal-panel w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto relative">
@@ -1214,12 +1295,18 @@
       });
       window.__openModal = function(id) {
         var m = document.getElementById(id);
-        if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+        if (m) { m.classList.remove('hidden'); m.classList.add('flex'); m.setAttribute('aria-hidden', 'false'); }
       };
       window.__closeModal = function(id) {
         var m = document.getElementById(id);
-        if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+        if (m) { m.classList.add('hidden'); m.classList.remove('flex'); m.setAttribute('aria-hidden', 'true'); }
       };
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          var intro = document.getElementById('modalStrategyIntro');
+          if (intro && !intro.classList.contains('hidden') && window.__closeModal) window.__closeModal('modalStrategyIntro');
+        }
+      });
       var tbFund = document.getElementById('fundTableBody');
       var tbTrades = document.getElementById('tradesTableBody');
       if (tbFund) tbFund.innerHTML = '<tr><td colspan="4" class="p-4 text-center" style="color:var(--tf-text3);">加载中…</td></tr>';

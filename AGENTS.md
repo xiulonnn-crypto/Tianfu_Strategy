@@ -20,7 +20,7 @@
 - 改 `server.py` 后需重启服务（Ctrl+C → `python3 server.py`）
 - 新增 GET 端点时需同步更新 `compute.py` 的端点列表与脱敏逻辑
 - **云端敏感信息双保险**：① `index.html` 与 `js/common.js` 在 `github.io` 下必须 `__sensitiveHidden = true`；交易明细 tab 保留价格列明文，股数/佣金列用 `cloud-hide-col` 直接隐藏；其余金额/股数经 `_m()` / `_usd()` 显示 `***`。② `compute.py` 经 `engines/gmas_public.py` 严格白名单脱敏（`trades.json` 的 `shares`/`commission` 置 `null`、保留 `price`、`id` 不外泄）并由 `engines/public_gate.py` 校验。改任一层须跑 `pytest tests/test_cloud_sensitive.py tests/test_public_gate.py`
-- **前端模块化**：改 `js/common.js` 或 `js/tabs/*.js` 后须运行 `python3 scripts/concat_js_modules.py`，同步生成 `js/main.js` 与离线演示页 `preview/index.html`。
+- **前端模块化**：改 `js/common.js` 或 `js/tabs/*.js` 后须运行 `python3 scripts/concat_js_modules.py`，同步生成 `js/main.js` 与离线演示页 `preview/index.html`；改 `index.html` 弹窗或外壳（如点击左上角标题打开 `#modalStrategyIntro`）时确认本地与云端模式均正常。
 - **稳定记录 ID**：新建交易（含 `corp-actions/sync`）与出入金记录自动生成 `t_*` / `f_*` UUID 前缀 `id`，更新记录须保留原有 `id`；**禁止**对历史记录批量重编号或改写无 `id` 旧记录（旧记录继续通过内容指纹回退引用）。
 - **所有改动**只在 `us-stock-trading-assistant/` 子目录中进行
 - **新 clone 或换机器后**运行一次 `git config core.hooksPath .githooks` 启用项目内的 pre-push 钩子；它负责 ① 公开数据门禁校验 ② CHANGELOG 自动版本化 ③ 推送 `main` 时调用 `./sync-secrets.sh` 同步原始数据到 GitHub Secrets。未启用时推送不会同步 Secrets，CI 重算 `data/computed/*.json` 会长期用旧数据
