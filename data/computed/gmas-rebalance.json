@@ -1,1 +1,1 @@
-{"decision": "blocked", "threshold": 0.08, "execution_allowed": false}
+{"decision": "blocked", "gear": "G3", "targets": [0.0, 0.0, 0.38, 0.0, 0.62], "drift": 1.626453624157186, "threshold": 0.08, "execution_allowed": false}
